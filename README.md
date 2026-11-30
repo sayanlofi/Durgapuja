@@ -254,13 +254,13 @@ Every push to `main` will redeploy the site automatically.
 
 ## 🙏 Credits
 
-Made with love, chai and a lot of late-night adda by the **Badamtala Durga Bari family**. 🪷
+Made with love, chai and a lot of late-night adda by the **Badamtala Durga Bari family**. ✨
 
 All club photos belong to the club and its members. Please don't reuse them without asking.
 
 <div align="center">
 
-### 💜 Built by [Sayan Chatterjee](https://x.com/sayanshin)
+### 💜 Built by [Sayan Chatterjee](https://x.com/sayanshin) 💖🎶
 
 <br/>
 
