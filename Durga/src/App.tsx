@@ -4,6 +4,7 @@ import { handleGoogleRedirect } from './lib/googleAuth';
 import { soundSynth } from './lib/soundSynth';
 import { Navbar } from './components/Navbar';
 import { AudioControl } from './components/AudioControl';
+import { IntroSequence } from './components/IntroSequence';
 import { Hero3DCanvas } from './components/Hero3DCanvas';
 import { FestivalSection } from './components/FestivalSection';
 import { TourSection } from './components/TourSection';
