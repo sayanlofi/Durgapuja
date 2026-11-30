@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import supabase from '../lib/supabase';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { auth } from '../lib/firebase';
 import { signInWithGoogle } from '../lib/googleAuth';
 import { compressImage } from '../lib/imageCompress';
-import { X, Lock, Upload, Save, Plus, Trash2, CheckCircle, AlertCircle, KeyRound } from 'lucide-react';
+import { X, Lock, Save, Plus, Trash2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 
 interface AdminModalProps {
   isOpen: boolean;
@@ -28,8 +29,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   settings,
   onRefreshData
 }) => {
-  const { user, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'>(user ? 'festival' : 'login');
+  const { user, isAdmin, loading, signOut } = useAuth();
+  const [activeTab, setActiveTab] = useState<'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'>('festival');
 
   // Auth Form state
   const [email, setEmail] = useState('');
@@ -85,36 +86,29 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setTimeout(() => setToastMsg(''), 4000);
   };
 
-  // Demo Admin Login Helper
-  const handleDemoLogin = async () => {
-    setAuthLoading(true);
-    setAuthError('');
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: 'admin@durgabari.org',
-        password: 'durgabari2026password'
-      });
-      if (error) throw error;
-      showToast('Logged in successfully as Durga Bari Admin!');
-      setActiveTab('festival');
-    } catch (err: any) {
-      setAuthError(err.message || 'Login failed');
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthLoading(true);
     setAuthError('');
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      showToast('Logged in as Admin!');
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      showToast('Signed in! Verifying authorization...');
       setActiveTab('festival');
     } catch (err: any) {
       setAuthError(err.message || 'Invalid credentials');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      await signInWithGoogle('Durga Bari');
+      setActiveTab('festival');
+    } catch (err: any) {
+      setAuthError(err.message || 'Google sign-in failed');
     } finally {
       setAuthLoading(false);
     }
@@ -271,9 +265,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <Lock className="w-5 h-5 text-amber-300" />
             <span>Durga Bari Admin Suite</span>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full">
-            <X className="w-6 h-6" />
-          </button>
+          <div className="flex items-center gap-2">
+            {user && (
+              <button
+                onClick={signOut}
+                className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+            <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
         </div>
 
         {/* Toast Alert Banner */}
@@ -287,38 +292,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
         {/* Main Content Area */}
         <div className="p-6">
-          {!user ? (
+          {loading ? (
+            <div className="py-12 text-center text-sm font-bold text-stone-600">
+              Checking authorization...
+            </div>
+          ) : !user ? (
             /* Login Form */
             <div className="max-w-md mx-auto py-8">
               <div className="text-center mb-6">
                 <div className="w-12 h-12 rounded-full bg-red-100 text-[#B8252A] flex items-center justify-center mx-auto mb-2">
                   <KeyRound className="w-6 h-6" />
                 </div>
-                <h3 className="text-2xl font-serif-title font-bold text-stone-900">Admin Sign In</h3>
+                <h3 className="text-2xl font-serif-title font-bold text-stone-900">Authorized Admin Sign In</h3>
                 <p className="text-xs text-stone-500 font-semibold mt-1">
-                  Protected management portal for Durga Bari executive family
+                  Sign in with an approved committee Firebase account
                 </p>
-              </div>
-
-              {/* Demo Admin Quick Launcher Button */}
-              <div className="mb-6">
-                <button
-                  type="button"
-                  onClick={handleDemoLogin}
-                  disabled={authLoading}
-                  className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-stone-950 font-black rounded-lg shadow-md transition-all text-sm flex items-center justify-center gap-2"
-                >
-                  <Lock className="w-4 h-4" />
-                  <span>One-Click Demo Admin Login</span>
-                </button>
-                <p className="text-[10px] text-center text-stone-500 mt-1 font-semibold">
-                  (Uses pre-seeded admin credentials: admin@durgabari.org)
-                </p>
-              </div>
-
-              <div className="relative my-4 text-center">
-                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-stone-300"></div></div>
-                <span className="relative bg-[#FFFDF5] px-3 text-xs text-stone-500 font-bold">OR SIGN IN WITH EMAIL</span>
               </div>
 
               {authError && (
@@ -326,6 +314,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   {authError}
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={authLoading}
+                className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#B8252A] text-stone-900 font-bold rounded shadow-sm transition-colors text-sm mb-4"
+              >
+                Continue with Google
+              </button>
+
+              <div className="relative my-4 text-center">
+                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-stone-300"></div></div>
+                <span className="relative bg-[#FFFDF5] px-3 text-xs text-stone-500 font-bold">OR SIGN IN WITH EMAIL</span>
+              </div>
 
               <form onSubmit={handleEmailAuth} className="space-y-4">
                 <div>
@@ -335,7 +337,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@durgabari.org"
+                    placeholder="your-approved-email@gmail.com"
                     className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-sm focus:ring-2 focus:ring-red-600"
                   />
                 </div>
@@ -360,18 +362,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   {authLoading ? 'Signing in...' : 'Sign In'}
                 </button>
               </form>
-
-              <div className="mt-4 text-center">
-                <button
-                  onClick={() => signInWithGoogle('Durga Bari')}
-                  className="text-xs text-stone-600 font-bold hover:text-[#B8252A] underline"
-                >
-                  Sign in with Google OAuth Proxy
-                </button>
+            </div>
+          ) : !isAdmin ? (
+            /* Logged in, but email is NOT in Firestore admins collection */
+            <div className="max-w-md mx-auto py-10 text-center space-y-4">
+              <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-6 h-6" />
               </div>
+              <h3 className="text-xl font-serif-title font-bold text-stone-900">Access Denied</h3>
+              <p className="text-xs text-stone-600 font-semibold">
+                Signed in as <span className="font-bold text-stone-900">{user.email}</span>, but this account is not on the authorized Durga Bari admin list.
+              </p>
+              <button
+                onClick={signOut}
+                className="px-5 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800"
+              >
+                Sign Out & Switch Account
+              </button>
             </div>
           ) : (
-            /* Admin Control Dashboard Tabs */
+            /* Authorized Admin Control Dashboard Tabs */
             <div>
               <div className="flex border-b border-stone-300 gap-2 overflow-x-auto pb-2 mb-6">
                 {[
@@ -499,206 +509,4 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         type="text"
                         value={tourForm.dates}
                         onChange={(e) => setTourForm({ ...tourForm, dates: e.target.value })}
-                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Budget Per Person</label>
-                      <input
-                        type="text"
-                        value={tourForm.budget}
-                        onChange={(e) => setTourForm({ ...tourForm, budget: e.target.value })}
-                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Meeting Point</label>
-                    <input
-                      type="text"
-                      value={tourForm.meeting_point}
-                      onChange={(e) => setTourForm({ ...tourForm, meeting_point: e.target.value })}
-                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
-                    <textarea
-                      rows={3}
-                      value={tourForm.description}
-                      onChange={(e) => setTourForm({ ...tourForm, description: e.target.value })}
-                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
-                    />
-                  </div>
-
-                  <button
-                    onClick={handleSaveTour}
-                    className="px-6 py-2.5 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-2"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>Save Tour Details</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Members Admin Tab */}
-              {activeTab === 'members' && (
-                <div className="space-y-6">
-                  <h3 className="font-bold text-stone-900 text-lg">Manage Community Members</h3>
-
-                  {/* Add New Member Form */}
-                  <div className="bg-stone-100 p-4 rounded border border-stone-300 space-y-3">
-                    <h4 className="font-bold text-xs text-stone-800 uppercase">Add New Member</h4>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        placeholder="Member Name"
-                        value={newMember.name}
-                        onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
-                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Role / Title"
-                        value={newMember.role}
-                        onChange={(e) => setNewMember({ ...newMember, role: e.target.value })}
-                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
-                      />
-                    </div>
-                    <textarea
-                      rows={2}
-                      placeholder="Personal Quote..."
-                      value={newMember.quote}
-                      onChange={(e) => setNewMember({ ...newMember, quote: e.target.value })}
-                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
-                    />
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            handleFileUpload(file, (url) => {
-                              setNewMember(prev => ({ ...prev, photo_url: url }));
-                            });
-                          }
-                        }}
-                        className="text-xs text-stone-600"
-                      />
-                      <button
-                        onClick={handleAddMember}
-                        className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Member</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Member List Table */}
-                  <div className="space-y-2">
-                    {members.map((mem) => (
-                      <div key={mem.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
-                        <div className="flex items-center gap-3">
-                          <img src={mem.photo_url || '/images/member1.jpg'} alt={mem.name} className="w-10 h-10 rounded-full object-cover" />
-                          <div>
-                            <span className="font-bold text-sm text-stone-900">{mem.name}</span>
-                            <span className="text-xs text-stone-500 block">{mem.role}</span>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleDeleteMember(mem.id)}
-                          className="text-red-700 hover:text-red-900 p-1"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Targets Editor Tab */}
-              {activeTab === 'targets' && (
-                <div className="space-y-6">
-                  <h3 className="font-bold text-stone-900 text-lg">Manage Diary Preparation Targets</h3>
-
-                  <div className="bg-purple-50 p-4 rounded border border-purple-200 space-y-3">
-                    <h4 className="font-bold text-xs text-purple-900 uppercase">Add Target Item</h4>
-                    <input
-                      type="text"
-                      placeholder="Target Title..."
-                      value={newTarget.title}
-                      onChange={(e) => setNewTarget({ ...newTarget, title: e.target.value })}
-                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Optional Note..."
-                      value={newTarget.note}
-                      onChange={(e) => setNewTarget({ ...newTarget, note: e.target.value })}
-                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
-                    />
-                    <button
-                      onClick={handleAddTarget}
-                      className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Target</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {targets.map((tgt) => (
-                      <div key={tgt.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
-                        <div>
-                          <span className={`font-bold text-sm ${tgt.done ? 'line-through text-stone-400' : 'text-stone-900'}`}>
-                            {tgt.title}
-                          </span>
-                          {tgt.note && <span className="text-xs text-stone-500 block">{tgt.note}</span>}
-                        </div>
-                        <button
-                          onClick={() => handleDeleteTarget(tgt.id)}
-                          className="text-red-700 hover:text-red-900 p-1"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Settings Tab */}
-              {activeTab === 'settings' && (
-                <div className="space-y-4">
-                  <h3 className="font-bold text-stone-900 text-lg">Site Settings & Statistics</h3>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">About Story</label>
-                    <textarea
-                      rows={4}
-                      value={settingsForm.about_story}
-                      onChange={(e) => setSettingsForm({ ...settingsForm, about_story: e.target.value })}
-                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
-                    />
-                  </div>
-
-                  <button
-                    onClick={handleSaveSettings}
-                    className="px-6 py-2.5 bg-stone-900 text-white font-bold text-xs rounded shadow hover:bg-stone-800 transition-colors flex items-center gap-2"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>Save Settings</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
+                        className
