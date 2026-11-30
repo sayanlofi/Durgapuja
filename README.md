@@ -266,6 +266,6 @@ All club photos belong to the club and its members. Please don't reuse them with
 
 **শুভ বিজয়া · Shubho Bijoya · See you at the next pandal!**
 
-🪔 &nbsp; 🌼 &nbsp; 🪷 &nbsp; 🌼 &nbsp; 🪔
+🪔 &nbsp; 🌼 &nbsp; 🌟 &nbsp; 🌼 &nbsp; 🪔
 
 </div>
