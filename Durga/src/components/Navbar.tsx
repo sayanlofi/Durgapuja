@@ -10,7 +10,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin }) => {
-  const { user, signOut } = useAuth();
+  const { isAdmin, signOut } = useAuth();
   const t = translations[lang];
 
   const navItems = [
@@ -51,8 +51,8 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
           <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
         </button>
 
-        {/* Admin Login / Edit Controls */}
-        {user ? (
+        {/* Admin Login / Edit Controls (only real admins see "Admin Active") */}
+        {isAdmin ? (
           <div className="flex items-center gap-2 bg-[#B8252A] text-white px-3 py-1.5 rounded-full shadow-md text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin" />
             <span>Admin Active</span>
