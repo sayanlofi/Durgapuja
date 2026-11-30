@@ -86,3 +86,36 @@ Want to run this scrapbook locally? Here is how you set it up.
 git clone https://github.com/your-username/badamtala-durgabari.git
 cd badamtala-durgabari
 npm install
+
+```
+
+## 🤝 Contributing
+
+Contributions, bug reports, and feature ideas are always welcome!
+
+1. **Fork** the repository
+2. **Create** your feature branch (`git checkout -b feature/amazing-feature`)
+3. **Commit** your changes (`git commit -m "feat: add amazing feature"`)
+4. **Push** to the branch (`git push origin feature/amazing-feature`)
+5. **Open** a Pull Request
+
+---
+
+## 📄 License & Security
+
+- Licensed under the [**MIT License**](LICENSE).
+- Found a security issue? Check our [**Security Policy**](SECURITY.md) to report it responsibly.
+
+---
+
+<div align="center">
+
+### 💜 Built by [Sayan Chatterjee](https://x.com/sayanshin)
+
+*One community. Countless fandoms. Infinite conversations.*
+
+**If you enjoy AniTalks, drop a ⭐ on the repository!**
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:8B5CF6,50:6366F1,100:06B6D4&height=100&section=footer" width="100%" />
+
+</div>
