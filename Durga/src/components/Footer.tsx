@@ -24,7 +24,7 @@ export const Footer: React.FC<FooterProps> = ({ lang }) => {
         </p>
 
         <div className="text-xs text-stone-500 font-semibold border-t border-stone-800 pt-6">
-       © {new Date().getFullYear()} Durga Bari Bengali Club. All rights reserved. Licensed under <span className="font-bold text-stone-300">MIT license.</span>
+       © {new Date().getFullYear()} Durga Bari Bengali Club. All rights reserved. Licensed under <span className="font-bold text-stone-300">MIT license</span>.
         </div>
       </div>
     </footer>
