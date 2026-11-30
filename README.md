@@ -260,7 +260,7 @@ All club photos belong to the club and its members. Please don't reuse them with
 
 <div align="center">
 
-### 💜 Built by [Sayan Chatterjee](https://x.com/sayanshin) 💖🎶
+### 💜 Built by [Sayan Chatterjee](https://x.com/sayanshin) 🎶
 
 <br/>
 
