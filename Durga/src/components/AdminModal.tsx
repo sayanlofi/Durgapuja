@@ -444,3 +444,266 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       <input
                         type="text"
                         value={festForm.venue}
+                        onChange={(e) => setFestForm({ ...festForm, venue: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <textarea
+                      rows={3}
+                      value={festForm.description}
+                      onChange={(e) => setFestForm({ ...festForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Upload New Festival Photo</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          handleFileUpload(file, (url) => {
+                            setFestForm(prev => ({ ...prev, images: [url, ...prev.images] }));
+                          });
+                        }
+                      }}
+                      className="text-xs text-stone-600"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveFestival}
+                    className="px-6 py-2.5 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Festival Details</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Next Tour Editor Tab */}
+              {activeTab === 'tour' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Edit Next Group Tour</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Destination</label>
+                    <input
+                      type="text"
+                      value={tourForm.destination}
+                      onChange={(e) => setTourForm({ ...tourForm, destination: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Dates</label>
+                      <input
+                        type="text"
+                        value={tourForm.dates}
+                        onChange={(e) => setTourForm({ ...tourForm, dates: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Budget Per Person</label>
+                      <input
+                        type="text"
+                        value={tourForm.budget}
+                        onChange={(e) => setTourForm({ ...tourForm, budget: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Meeting Point</label>
+                    <input
+                      type="text"
+                      value={tourForm.meeting_point}
+                      onChange={(e) => setTourForm({ ...tourForm, meeting_point: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <textarea
+                      rows={3}
+                      value={tourForm.description}
+                      onChange={(e) => setTourForm({ ...tourForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveTour}
+                    className="px-6 py-2.5 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Tour Details</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Members Admin Tab */}
+              {activeTab === 'members' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Community Members</h3>
+                  <div className="bg-stone-100 p-4 rounded border border-stone-300 space-y-3">
+                    <h4 className="font-bold text-xs text-stone-800 uppercase">Add New Member</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder="Member Name"
+                        value={newMember.name}
+                        onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role / Title"
+                        value={newMember.role}
+                        onChange={(e) => setNewMember({ ...newMember, role: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      placeholder="Personal Quote..."
+                      value={newMember.quote}
+                      onChange={(e) => setNewMember({ ...newMember, quote: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            handleFileUpload(file, (url) => {
+                              setNewMember(prev => ({ ...prev, photo_url: url }));
+                            });
+                          }
+                        }}
+                        className="text-xs text-stone-600"
+                      />
+                      <button
+                        onClick={handleAddMember}
+                        className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Member</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {members.map((mem) => (
+                      <div key={mem.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                        <div className="flex items-center gap-3">
+                          <img src={mem.photo_url || '/images/member1.jpg'} alt={mem.name} className="w-10 h-10 rounded-full object-cover" />
+                          <div>
+                            <span className="font-bold text-sm text-stone-900">{mem.name}</span>
+                            <span className="text-xs text-stone-500 block">{mem.role}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteMember(mem.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Targets Editor Tab */}
+              {activeTab === 'targets' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Diary Preparation Targets</h3>
+                  <div className="bg-purple-50 p-4 rounded border border-purple-200 space-y-3">
+                    <h4 className="font-bold text-xs text-purple-900 uppercase">Add Target Item</h4>
+                    <input
+                      type="text"
+                      placeholder="Target Title..."
+                      value={newTarget.title}
+                      onChange={(e) => setNewTarget({ ...newTarget, title: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Optional Note..."
+                      value={newTarget.note}
+                      onChange={(e) => setNewTarget({ ...newTarget, note: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <button
+                      onClick={handleAddTarget}
+                      className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Target</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {targets.map((tgt) => (
+                      <div key={tgt.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                        <div>
+                          <span className={`font-bold text-sm ${tgt.done ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                            {tgt.title}
+                          </span>
+                          {tgt.note && <span className="text-xs text-stone-500 block">{tgt.note}</span>}
+                        </div>
+                        <button
+                          onClick={() => handleDeleteTarget(tgt.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Settings Tab */}
+              {activeTab === 'settings' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Site Settings & Statistics</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">About Story</label>
+                    <textarea
+                      rows={4}
+                      value={settingsForm.about_story}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, about_story: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveSettings}
+                    className="px-6 py-2.5 bg-stone-900 text-white font-bold text-xs rounded shadow hover:bg-stone-800 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Settings</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
