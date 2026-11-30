@@ -26,7 +26,7 @@
 This platform is designed to feel like opening a **handmade scrapbook or a well-loved travel diary**. Every pixel is crafted to evoke warmth, nostalgia, and the pure joy of our festivals. 
 
 We celebrate four main chapters every year:
-1. 🪷 **Durga Puja** *(The heart and soul of everything)*
+1. ✨ **Durga Puja** *(The heart and soul of everything)*
 2. 🎨 **Dol / Gopal Puja** *(The colors of Holi)*
 3. 🌑 **Kali Puja** *(The night of light and power)*
 4. 🧳 **Annual Group Tour** *(Our yearly escape together)*
