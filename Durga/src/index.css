@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-handwriting: 'Caveat', 'Kalam', cursive;
+    --font-serif-title: 'Playfair Display', 'Noto Serif Bengali', serif;
+    --font-bengali: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+    --font-display: 'Cinzel', serif;
+  }
+
+  body {
+    font-family: var(--font-bengali);
+    background-color: #FBF3E4;
+    color: #2C1810;
+    overflow-x: hidden;
+  }
+}
+
+.font-handwriting {
+  font-family: var(--font-handwriting);
+}
+
+.font-serif-title {
+  font-family: var(--font-serif-title);
+}
+
+.font-bengali {
+  font-family: var(--font-bengali);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Paper Grain Overlay */
+.paper-texture {
+  background-color: #FBF3E4;
+  background-image: radial-gradient(#d4a373 0.75px, transparent 0.75px), radial-gradient(#d4a373 0.75px, #FBF3E4 0.75px);
+  background-size: 30px 30px;
+  background-position: 0 0, 15px 15px;
+}
+
+/* Lal-Par Sari Border Pattern */
+.lal-par-border {
+  background-color: #FFFDF5;
+  border-top: 4px solid #B8252A;
+  border-bottom: 4px solid #B8252A;
+  position: relative;
+}
+
+.lal-par-border::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #B8252A 0px,
+    #B8252A 8px,
+    #FFFDF5 8px,
+    #FFFDF5 14px
+  );
+}
+
+.lal-par-border::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #B8252A 0px,
+    #B8252A 8px,
+    #FFFDF5 8px,
+    #FFFDF5 14px
+  );
+}
+
+/* Washi Tape Effect */
+.washi-tape {
+  background: rgba(254, 243, 199, 0.85);
+  border-left: 2px dashed rgba(217, 119, 6, 0.3);
+  border-right: 2px dashed rgba(217, 119, 6, 0.3);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  transform: rotate(-2deg);
+}
+
+.washi-tape-alt {
+  background: rgba(254, 226, 226, 0.85);
+  border-left: 2px dashed rgba(184, 37, 42, 0.3);
+  border-right: 2px dashed rgba(184, 37, 42, 0.3);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  transform: rotate(3deg);
+}
+
+/* Polaroid Card Frame */
+.polaroid-card {
+  background-color: #FFFFFF;
+  padding: 12px 12px 32px 12px;
+  box-shadow: 2px 8px 20px rgba(44, 24, 16, 0.12), 0 2px 4px rgba(0,0,0,0.06);
+  border-radius: 2px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.polaroid-card:hover {
+  box-shadow: 4px 12px 28px rgba(44, 24, 16, 0.2);
+}
+
+/* Torn Edge Styling */
+.torn-paper-top {
+  clip-path: polygon(
+    0% 12px, 5% 0px, 10% 10px, 15% 2px, 20% 12px, 25% 1px, 
+    30% 10px, 35% 0px, 40% 12px, 45% 3px, 50% 11px, 55% 1px, 
+    60% 10px, 65% 2px, 70% 12px, 75% 0px, 80% 10px, 85% 2px, 
+    90% 12px, 95% 1px, 100% 10px, 100% 100%, 0% 100%
+  );
+}
+
+.torn-paper-bottom {
+  clip-path: polygon(
+    0% 0%, 100% 0%, 100% calc(100% - 10px), 95% 100%, 
+    90% calc(100% - 8px), 85% 100%, 80% calc(100% - 10px), 
+    75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 10px), 
+    55% 100%, 50% calc(100% - 8px), 45% 100%, 40% calc(100% - 10px), 
+    35% 100%, 30% calc(100% - 7px), 25% 100%, 20% calc(100% - 10px), 
+    15% 100%, 10% calc(100% - 8px), 5% 100%, 0% calc(100% - 10px)
+  );
+}
+
+/* Stamp Effect */
+.scrapbook-stamp {
+  border: 2px dashed #B8252A;
+  color: #B8252A;
+  font-family: var(--font-display);
+  letter-spacing: 1px;
+  transform: rotate(-12deg);
+  opacity: 0.85;
+  text-transform: uppercase;
+}
+
+.scrapbook-stamp-green {
+  border: 2px dashed #15803D;
+  color: #15803D;
+  font-family: var(--font-display);
+  letter-spacing: 1px;
+  transform: rotate(8deg);
+  opacity: 0.85;
+}
+
+/* Custom Scrollbar for Scrapbook */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F2E8D5;
+}
+::-webkit-scrollbar-thumb {
+  background: #C4A482;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B8252A;
+}
+
+/* Custom Animations */
+@keyframes floatGentle {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(2deg); }
+}
+
+.animate-float-slow {
+  animation: floatGentle 6s ease-in-out infinite;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(244, 162, 89, 0.6)); }
+  50% { filter: drop-shadow(0 0 16px rgba(244, 162, 89, 0.9)); }
+}
+
+.animate-diya-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}

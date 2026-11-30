@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="46" fill="#B8252A" stroke="#F4A259" stroke-width="3"/>
+  <!-- Alpona lotus petal background -->
+  <path d="M50 15 C55 35 65 40 85 50 C65 60 55 65 50 85 C45 65 35 60 15 50 C35 40 45 35 50 15 Z" fill="#FBF3E4" opacity="0.9"/>
+  <!-- Golden Diya Flame -->
+  <path d="M50 25 C58 38 60 48 50 58 C40 48 42 38 50 25 Z" fill="#F4A259"/>
+  <path d="M50 32 C54 40 55 46 50 52 C45 46 46 40 50 32 Z" fill="#FFF8E7"/>
+  <!-- Diya base -->
+  <path d="M30 58 C30 70 70 70 70 58 C65 64 35 64 30 58 Z" fill="#E76F51"/>
+  <circle cx="50" cy="50" r="4" fill="#B8252A"/>
+</svg>

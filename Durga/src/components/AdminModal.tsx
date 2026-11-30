@@ -1,0 +1,704 @@
+import React, { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import supabase from '../lib/supabase';
+import { signInWithGoogle } from '../lib/googleAuth';
+import { compressImage } from '../lib/imageCompress';
+import { X, Lock, Upload, Save, Plus, Trash2, CheckCircle, AlertCircle, KeyRound } from 'lucide-react';
+
+interface AdminModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  festival: any;
+  tour: any;
+  albums: any[];
+  members: any[];
+  targets: any[];
+  settings: any;
+  onRefreshData: () => void;
+}
+
+export const AdminModal: React.FC<AdminModalProps> = ({
+  isOpen,
+  onClose,
+  festival,
+  tour,
+  albums,
+  members,
+  targets,
+  settings,
+  onRefreshData
+}) => {
+  const { user, signOut } = useAuth();
+  const [activeTab, setActiveTab] = useState<'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'>(user ? 'festival' : 'login');
+
+  // Auth Form state
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  // Status message
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+
+  // Next Festival Form State
+  const [festForm, setFestForm] = useState({
+    id: festival?.id,
+    name: festival?.name || 'Maha Durga Puja 2026',
+    tagline: festival?.tagline || 'Maa Aschhen... Anandame Katu Amader Dingouli',
+    date: festival?.date || 'October 18 – October 22, 2026',
+    target_date: festival?.target_date || '2026-10-18T00:00:00',
+    venue: festival?.venue || 'Durga Bari Ground, Salt Lake, Kolkata',
+    description: festival?.description || '',
+    images: festival?.images || ['/images/durga_puja.jpg']
+  });
+
+  // Next Tour Form State
+  const [tourForm, setTourForm] = useState({
+    id: tour?.id,
+    destination: tour?.destination || 'Darjeeling & Kurseong Hills',
+    dates: tour?.dates || 'November 12 – November 17, 2026',
+    budget: tour?.budget || '₹14,500 / person',
+    meeting_point: tour?.meeting_point || 'Sealdah Railway Station Platform 9',
+    description: tour?.description || '',
+    images: tour?.images || ['/images/tour_mountains.jpg']
+  });
+
+  // Member Form state for adding/editing members
+  const [newMember, setNewMember] = useState({ name: '', role: '', quote: '', photo_url: '/images/member1.jpg' });
+
+  // Target Form state
+  const [newTarget, setNewTarget] = useState({ title: '', note: '' });
+
+  // Settings state
+  const [settingsForm, setSettingsForm] = useState({
+    about_story: settings?.about_story || '',
+    stats: settings?.stats || { years_together: 8, active_members: 64, pujas_celebrated: 24, tours_completed: 7 },
+    social_links: settings?.social_links || { youtube: '', whatsapp: '', email: '', facebook: '', instagram: '' }
+  });
+
+  if (!isOpen) return null;
+
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToastMsg(msg);
+    setToastType(type);
+    setTimeout(() => setToastMsg(''), 4000);
+  };
+
+  // Demo Admin Login Helper
+  const handleDemoLogin = async () => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: 'admin@durgabari.org',
+        password: 'durgabari2026password'
+      });
+      if (error) throw error;
+      showToast('Logged in successfully as Durga Bari Admin!');
+      setActiveTab('festival');
+    } catch (err: any) {
+      setAuthError(err.message || 'Login failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      showToast('Logged in as Admin!');
+      setActiveTab('festival');
+    } catch (err: any) {
+      setAuthError(err.message || 'Invalid credentials');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Save Next Festival Details
+  const handleSaveFestival = async () => {
+    try {
+      const res = await fetch('/api/festivals', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(festForm)
+      });
+      if (!res.ok) throw new Error('Failed to update festival details');
+      showToast('Next Festival updated!');
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  // Save Next Tour Details
+  const handleSaveTour = async () => {
+    try {
+      const res = await fetch('/api/tours', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tourForm)
+      });
+      if (!res.ok) throw new Error('Failed to update tour details');
+      showToast('Next Tour updated!');
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  // Upload compressed photo handler
+  const handleFileUpload = async (file: File, callback: (url: string) => void) => {
+    try {
+      showToast('Compressing & uploading photo...');
+      const compressedBase64 = await compressImage(file, 1600, 0.85);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          fileBase64: compressedBase64,
+          contentType: 'image/jpeg'
+        })
+      });
+      const data = await res.json();
+      if (data.url) {
+        callback(data.url);
+        showToast('Photo uploaded successfully!');
+      } else {
+        throw new Error('Upload failed');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Image upload error', 'error');
+    }
+  };
+
+  // Member CRUD
+  const handleAddMember = async () => {
+    if (!newMember.name) return;
+    try {
+      const res = await fetch('/api/members', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newMember)
+      });
+      if (!res.ok) throw new Error('Failed to add member');
+      showToast('New member added!');
+      setNewMember({ name: '', role: '', quote: '', photo_url: '/images/member1.jpg' });
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleDeleteMember = async (id: number) => {
+    if (!confirm('Are you sure you want to delete this member?')) return;
+    try {
+      const res = await fetch('/api/members', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      if (!res.ok) throw new Error('Failed to delete member');
+      showToast('Member removed');
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  // Targets CRUD
+  const handleAddTarget = async () => {
+    if (!newTarget.title) return;
+    try {
+      const res = await fetch('/api/targets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTarget.title, note: newTarget.note, done: false })
+      });
+      if (!res.ok) throw new Error('Failed to add target');
+      showToast('New target goal added!');
+      setNewTarget({ title: '', note: '' });
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleDeleteTarget = async (id: number) => {
+    try {
+      const res = await fetch('/api/targets', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      if (!res.ok) throw new Error('Failed to delete target');
+      showToast('Target removed');
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  // Save Site Settings
+  const handleSaveSettings = async () => {
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settingsForm)
+      });
+      if (!res.ok) throw new Error('Failed to save settings');
+      showToast('Settings saved!');
+      onRefreshData();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-[#FFFDF5] w-full max-w-4xl rounded-xl border-4 border-[#B8252A] shadow-2xl overflow-hidden relative my-8">
+        {/* Modal Top Bar */}
+        <div className="bg-[#B8252A] text-white px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2 font-bold font-serif-title text-xl">
+            <Lock className="w-5 h-5 text-amber-300" />
+            <span>Durga Bari Admin Suite</span>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full">
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+
+        {/* Toast Alert Banner */}
+        {toastMsg && (
+          <div className={`px-6 py-2.5 text-xs font-bold flex items-center justify-between ${
+            toastType === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-700 text-white'
+          }`}>
+            <span>{toastMsg}</span>
+          </div>
+        )}
+
+        {/* Main Content Area */}
+        <div className="p-6">
+          {!user ? (
+            /* Login Form */
+            <div className="max-w-md mx-auto py-8">
+              <div className="text-center mb-6">
+                <div className="w-12 h-12 rounded-full bg-red-100 text-[#B8252A] flex items-center justify-center mx-auto mb-2">
+                  <KeyRound className="w-6 h-6" />
+                </div>
+                <h3 className="text-2xl font-serif-title font-bold text-stone-900">Admin Sign In</h3>
+                <p className="text-xs text-stone-500 font-semibold mt-1">
+                  Protected management portal for Durga Bari executive family
+                </p>
+              </div>
+
+              {/* Demo Admin Quick Launcher Button */}
+              <div className="mb-6">
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  disabled={authLoading}
+                  className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-stone-950 font-black rounded-lg shadow-md transition-all text-sm flex items-center justify-center gap-2"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>One-Click Demo Admin Login</span>
+                </button>
+                <p className="text-[10px] text-center text-stone-500 mt-1 font-semibold">
+                  (Uses pre-seeded admin credentials: admin@durgabari.org)
+                </p>
+              </div>
+
+              <div className="relative my-4 text-center">
+                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-stone-300"></div></div>
+                <span className="relative bg-[#FFFDF5] px-3 text-xs text-stone-500 font-bold">OR SIGN IN WITH EMAIL</span>
+              </div>
+
+              {authError && (
+                <div className="bg-red-50 border border-red-300 text-red-900 p-3 rounded text-xs font-bold mb-4">
+                  {authError}
+                </div>
+              )}
+
+              <form onSubmit={handleEmailAuth} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@durgabari.org"
+                    className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-sm focus:ring-2 focus:ring-red-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-sm focus:ring-2 focus:ring-red-600"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full py-2.5 bg-[#B8252A] text-white font-bold rounded shadow hover:bg-red-800 transition-colors text-sm"
+                >
+                  {authLoading ? 'Signing in...' : 'Sign In'}
+                </button>
+              </form>
+
+              <div className="mt-4 text-center">
+                <button
+                  onClick={() => signInWithGoogle('Durga Bari')}
+                  className="text-xs text-stone-600 font-bold hover:text-[#B8252A] underline"
+                >
+                  Sign in with Google OAuth Proxy
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Admin Control Dashboard Tabs */
+            <div>
+              <div className="flex border-b border-stone-300 gap-2 overflow-x-auto pb-2 mb-6">
+                {[
+                  { id: 'festival', label: 'Next Festival' },
+                  { id: 'tour', label: 'Next Tour' },
+                  { id: 'members', label: 'Community' },
+                  { id: 'targets', label: 'Targets' },
+                  { id: 'settings', label: 'Settings & Stats' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    className={`px-4 py-2 rounded-t font-bold text-xs transition-all whitespace-nowrap ${
+                      activeTab === tab.id
+                        ? 'bg-[#B8252A] text-white shadow'
+                        : 'bg-stone-200 text-stone-700 hover:bg-stone-300'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Next Festival Editor Tab */}
+              {activeTab === 'festival' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Edit Next Festival (Durga Puja / Dol / Kali)</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Festival Name</label>
+                    <input
+                      type="text"
+                      value={festForm.name}
+                      onChange={(e) => setFestForm({ ...festForm, name: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Tagline</label>
+                    <input
+                      type="text"
+                      value={festForm.tagline}
+                      onChange={(e) => setFestForm({ ...festForm, tagline: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Dates Display</label>
+                      <input
+                        type="text"
+                        value={festForm.date}
+                        onChange={(e) => setFestForm({ ...festForm, date: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Venue</label>
+                      <input
+                        type="text"
+                        value={festForm.venue}
+                        onChange={(e) => setFestForm({ ...festForm, venue: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <textarea
+                      rows={3}
+                      value={festForm.description}
+                      onChange={(e) => setFestForm({ ...festForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  {/* Upload photo */}
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Upload New Festival Photo</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          handleFileUpload(file, (url) => {
+                            setFestForm(prev => ({ ...prev, images: [url, ...prev.images] }));
+                          });
+                        }
+                      }}
+                      className="text-xs text-stone-600"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveFestival}
+                    className="px-6 py-2.5 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Festival Details</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Next Tour Editor Tab */}
+              {activeTab === 'tour' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Edit Next Group Tour</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Destination</label>
+                    <input
+                      type="text"
+                      value={tourForm.destination}
+                      onChange={(e) => setTourForm({ ...tourForm, destination: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Dates</label>
+                      <input
+                        type="text"
+                        value={tourForm.dates}
+                        onChange={(e) => setTourForm({ ...tourForm, dates: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Budget Per Person</label>
+                      <input
+                        type="text"
+                        value={tourForm.budget}
+                        onChange={(e) => setTourForm({ ...tourForm, budget: e.target.value })}
+                        className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Meeting Point</label>
+                    <input
+                      type="text"
+                      value={tourForm.meeting_point}
+                      onChange={(e) => setTourForm({ ...tourForm, meeting_point: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <textarea
+                      rows={3}
+                      value={tourForm.description}
+                      onChange={(e) => setTourForm({ ...tourForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveTour}
+                    className="px-6 py-2.5 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Tour Details</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Members Admin Tab */}
+              {activeTab === 'members' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Community Members</h3>
+
+                  {/* Add New Member Form */}
+                  <div className="bg-stone-100 p-4 rounded border border-stone-300 space-y-3">
+                    <h4 className="font-bold text-xs text-stone-800 uppercase">Add New Member</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder="Member Name"
+                        value={newMember.name}
+                        onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role / Title"
+                        value={newMember.role}
+                        onChange={(e) => setNewMember({ ...newMember, role: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      placeholder="Personal Quote..."
+                      value={newMember.quote}
+                      onChange={(e) => setNewMember({ ...newMember, quote: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            handleFileUpload(file, (url) => {
+                              setNewMember(prev => ({ ...prev, photo_url: url }));
+                            });
+                          }
+                        }}
+                        className="text-xs text-stone-600"
+                      />
+                      <button
+                        onClick={handleAddMember}
+                        className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Member</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Member List Table */}
+                  <div className="space-y-2">
+                    {members.map((mem) => (
+                      <div key={mem.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                        <div className="flex items-center gap-3">
+                          <img src={mem.photo_url || '/images/member1.jpg'} alt={mem.name} className="w-10 h-10 rounded-full object-cover" />
+                          <div>
+                            <span className="font-bold text-sm text-stone-900">{mem.name}</span>
+                            <span className="text-xs text-stone-500 block">{mem.role}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteMember(mem.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Targets Editor Tab */}
+              {activeTab === 'targets' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Diary Preparation Targets</h3>
+
+                  <div className="bg-purple-50 p-4 rounded border border-purple-200 space-y-3">
+                    <h4 className="font-bold text-xs text-purple-900 uppercase">Add Target Item</h4>
+                    <input
+                      type="text"
+                      placeholder="Target Title..."
+                      value={newTarget.title}
+                      onChange={(e) => setNewTarget({ ...newTarget, title: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Optional Note..."
+                      value={newTarget.note}
+                      onChange={(e) => setNewTarget({ ...newTarget, note: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <button
+                      onClick={handleAddTarget}
+                      className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Target</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {targets.map((tgt) => (
+                      <div key={tgt.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                        <div>
+                          <span className={`font-bold text-sm ${tgt.done ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                            {tgt.title}
+                          </span>
+                          {tgt.note && <span className="text-xs text-stone-500 block">{tgt.note}</span>}
+                        </div>
+                        <button
+                          onClick={() => handleDeleteTarget(tgt.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Settings Tab */}
+              {activeTab === 'settings' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Site Settings & Statistics</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">About Story</label>
+                    <textarea
+                      rows={4}
+                      value={settingsForm.about_story}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, about_story: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveSettings}
+                    className="px-6 py-2.5 bg-stone-900 text-white font-bold text-xs rounded shadow hover:bg-stone-800 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Settings</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
