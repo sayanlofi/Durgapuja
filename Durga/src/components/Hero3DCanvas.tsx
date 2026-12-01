@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, BookOpen, Compass } from 'lucide-react';
+import { Sparkles, BookOpen, Compass, Camera } from 'lucide-react';
 import { translations } from '../lib/translations';
 import { BengaliTitle } from './BengaliTitle';
 import { DurgaFaceSVG, useImageOk } from './DurgaMaa';
@@ -8,24 +8,47 @@ import { ShiuliCanvas } from './ShiuliCanvas';
 import { SmokeCanvas } from './SmokeCanvas';
 
 /**
- * HERO: first page of the diary. Same name + props as before, so it is a drop-in replacement.
+ * HERO: first page of the diary.
  *
  * Layers, bottom -> top:
- *   cream paper -> Maa Durga boron (photo, or illustration if no photo) -> agarbati + dhuno
+ *   cream paper -> rotating alpona (left) + Maa Durga boron (right) -> agarbati + dhuno
  *   -> smoke -> falling shiuli -> content (name, tagline, buttons, polaroids)
- *
- * No three.js needed any more.
  */
 
 interface Hero3DCanvasProps {
   lang: 'bn' | 'en';
   onExploreClick: () => void;
-  /** boron photo URL (e.g. from Firestore settings/site.heroImage) */
+  /** boron photo URL (e.g. from settings.heroImage) */
   heroImage?: string;
-  /** 4 polaroid image URLs in order: Durga Puja, Dol, Kali Puja, Tour */
+  /** optional: 4 polaroid image URLs in order: Durga Puja, Dol, Kali Puja, Tour */
   polaroids?: string[];
 }
 
+/* =====================================================================
+   POLAROID PHOTOS: how to add your real pictures
+   ---------------------------------------------------------------------
+   EASIEST WAY (no code change): put 4 photos in this folder
+        Durga/src/assets/polaroids/
+   and name them exactly:
+        durga.jpg   dol.jpg   kali.jpg   tour.jpg
+   (.jpeg  .png  .webp also work). Keep each photo under ~300 KB.
+
+   If you prefer a normal import instead, it looks like this
+   (the file MUST exist, or the build fails):
+        // import durgaImg from '../assets/polaroids/durga.jpg';
+        // import dolImg   from '../assets/polaroids/dol.jpg';
+        // import kaliImg  from '../assets/polaroids/kali.jpg';
+        // import tourImg  from '../assets/polaroids/tour.jpg';
+        // const BUNDLED = [durgaImg, dolImg, kaliImg, tourImg];
+   ===================================================================== */
+// @ts-ignore  (import.meta.glob is provided by Vite; a missing folder is fine)
+const FOUND: Record<string, string> = import.meta.glob('../assets/polaroids/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}', { eager: true, import: 'default' });
+const NAMES = ['durga', 'dol', 'kali', 'tour'];
+const BUNDLED: (string | undefined)[] = NAMES.map(
+  (n) => Object.entries(FOUND).find(([path]) => new RegExp(`/${n}\\.[a-z]+$`, 'i').test(path))?.[1]
+);
+
+// last-resort location if nothing is bundled (files in Durga/public/images/)
 const DEFAULT_POLAROIDS = [
   '/images/polaroid-durga.jpg',
   '/images/polaroid-dol.jpg',
@@ -37,9 +60,61 @@ const LABELS = {
   bn: ['দুর্গাপূজা', 'দোল উৎসব', 'কালীপূজা', 'বার্ষিক ভ্রমণ'],
   en: ['Durga Puja', 'Dol Utsav', 'Kali Puja', 'Annual Tour'],
 };
-const EMOJI = ['🙏', '🎨', '🪔', '⛰️'];
 const TAPES = ['#fde68a', '#fbcfe8', '#fde68a', '#fbcfe8'];
 const TILTS = [-3, 2.5, -2, 3];
+
+/* ---------- rotating alpona (left side, faded like Maa Durga on the right) ---------- */
+const ring = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => (i * 360) / n + offset);
+
+const AlponaWheel: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="hidden md:block absolute pointer-events-none"
+    style={{
+      left: '-7%',
+      top: '12%',
+      width: 'min(70vh, 640px)',
+      aspectRatio: '1 / 1',
+      opacity: 0.28,
+      WebkitMaskImage: 'radial-gradient(circle, #000 38%, transparent 72%)',
+      maskImage: 'radial-gradient(circle, #000 38%, transparent 72%)',
+    }}
+  >
+    <svg viewBox="0 0 400 400" width="100%" height="100%" fill="none" stroke="#b8252a" strokeWidth="2" strokeLinecap="round">
+      {/* outer ring turns clockwise */}
+      <g className="db-spin-a">
+        <circle cx="200" cy="200" r="190" strokeDasharray="1 7" strokeWidth="3" />
+        <circle cx="200" cy="200" r="176" />
+        {ring(16).map((a) => (
+          <path
+            key={a}
+            d="M200 30 C214 52 214 74 200 82 C186 74 186 52 200 30 Z"
+            transform={`rotate(${a} 200 200)`}
+          />
+        ))}
+        <circle cx="200" cy="200" r="112" />
+      </g>
+      {/* inner lotus turns the other way */}
+      <g className="db-spin-b">
+        {ring(8).map((a) => (
+          <path
+            key={a}
+            d="M200 92 C232 120 232 150 200 148 C168 150 168 120 200 92 Z"
+            transform={`rotate(${a} 200 200)`}
+          />
+        ))}
+        {ring(8, 22.5).map((a) => (
+          <circle key={a} cx="200" cy="120" r="6" transform={`rotate(${a} 200 200)`} />
+        ))}
+        <circle cx="200" cy="200" r="46" />
+        {ring(8).map((a) => (
+          <ellipse key={a} cx="200" cy="170" rx="7" ry="14" transform={`rotate(${a} 200 200)`} />
+        ))}
+      </g>
+      <circle cx="200" cy="200" r="10" fill="#b8252a" fillOpacity="0.5" />
+    </svg>
+  </div>
+);
 
 /* ---------- small illustrated agarbati (3 sticks) ---------- */
 const AGARBATI_W = 40;
@@ -101,11 +176,10 @@ const Dhunuchi: React.FC = () => (
 const Polaroid: React.FC<{
   src: string;
   label: string;
-  emoji: string;
   tape: string;
   tilt: number;
   i: number;
-}> = ({ src, label, emoji, tape, tilt, i }) => {
+}> = ({ src, label, tape, tilt, i }) => {
   const ok = useImageOk(src);
   return (
     <motion.figure
@@ -142,11 +216,10 @@ const Polaroid: React.FC<{
           aspectRatio: '1 / 1',
           display: 'grid',
           placeItems: 'center',
-          fontSize: '3rem',
-          background: ok ? `url(${src}) center / cover` : 'linear-gradient(135deg,#f8d9a8,#e9a46b)',
+          background: ok ? `url("${src}") center / cover` : 'linear-gradient(135deg,#f8d9a8,#e9a46b)',
         }}
       >
-        {!ok && emoji}
+        {!ok && <Camera size={44} strokeWidth={1.5} color="#a8611f" style={{ opacity: 0.55 }} />}
       </div>
       <figcaption
         className="font-handwriting"
@@ -163,13 +236,19 @@ export const Hero3DCanvas: React.FC<Hero3DCanvasProps> = ({
   lang,
   onExploreClick,
   heroImage = '/images/hero-boron.jpg',
-  polaroids = DEFAULT_POLAROIDS,
+  polaroids,
 }) => {
   const t = translations[lang];
   const photoOk = useImageOk(heroImage);
   const layerRef = useRef<HTMLDivElement>(null);
 
-  // soft mouse parallax on the boron layer
+  // how many shiuli fall (phones get fewer; weak devices are halved automatically)
+  const shiuliCount = useMemo(
+    () => (typeof window !== 'undefined' && window.innerWidth < 640 ? 24 : 60),
+    []
+  );
+
+  // soft mouse parallax on the boron + alpona layer
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let tx = 0,
@@ -213,7 +292,10 @@ export const Hero3DCanvas: React.FC<Hero3DCanvasProps> = ({
       <style>{`
         @keyframes db-ken { from { transform: scale(1.04); } to { transform: scale(1.14) translate(-1.5%, 1%); } }
         @keyframes db-ember { 0%,100% { opacity: .7; } 50% { opacity: 1; } }
-        @media (prefers-reduced-motion: reduce) { .db-ken, .db-ember { animation: none !important; } }
+        @keyframes db-spin { to { transform: rotate(360deg); } }
+        .db-spin-a { transform-box: fill-box; transform-origin: center; animation: db-spin 140s linear infinite; }
+        .db-spin-b { transform-box: fill-box; transform-origin: center; animation: db-spin 90s linear infinite reverse; }
+        @media (prefers-reduced-motion: reduce) { .db-ken, .db-ember, .db-spin-a, .db-spin-b { animation: none !important; } }
       `}</style>
 
       {/* paper dots */}
@@ -233,8 +315,10 @@ export const Hero3DCanvas: React.FC<Hero3DCanvasProps> = ({
         style={{ height: 14, background: 'linear-gradient(#b8252a 0 70%, #f4b400 70% 100%)' }}
       />
 
-      {/* LAYER 1: Maa Durga boron */}
+      {/* LAYER 1: rotating alpona (left) + Maa Durga boron (right) */}
       <div ref={layerRef} aria-hidden="true" className="absolute pointer-events-none" style={{ inset: '-3%' }}>
+        <AlponaWheel />
+
         {photoOk === true && (
           <>
             <img
@@ -295,8 +379,8 @@ export const Hero3DCanvas: React.FC<Hero3DCanvasProps> = ({
         ]}
       />
 
-      {/* LAYER 3: falling shiuli */}
-      <ShiuliCanvas className="z-[4]" />
+      {/* LAYER 3: falling shiuli (change shiuliCount above to get more or fewer) */}
+      <ShiuliCanvas className="z-[4]" count={shiuliCount} />
 
       {/* CONTENT */}
       <div className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-4 pt-16 pb-36 text-center md:pb-28">
@@ -362,8 +446,7 @@ export const Hero3DCanvas: React.FC<Hero3DCanvasProps> = ({
               key={label}
               i={i}
               label={label}
-              src={polaroids[i] ?? DEFAULT_POLAROIDS[i]}
-              emoji={EMOJI[i]}
+              src={polaroids?.[i] || BUNDLED[i] || DEFAULT_POLAROIDS[i]}
               tape={TAPES[i]}
               tilt={TILTS[i]}
             />
