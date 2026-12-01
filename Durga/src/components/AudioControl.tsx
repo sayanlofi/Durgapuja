@@ -2,14 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { soundSynth } from '../lib/soundSynth';
 import { Volume2, VolumeX } from 'lucide-react';
 
-// ============================================================================
-// LATER WHEN YOU ADD AN MP3:
-// 1. Put your file in `src/assets/dhak.mp3` (or `public/dhak.mp3`)
-// 2. Uncomment the import below and set USE_MP3_AUDIO = true
-// ============================================================================
-// import dhakMp3 from '../assets/dhak.mp3';
 const USE_MP3_AUDIO = false;
-const FALLBACK_MP3_URL = '/audio/dhak-sample.mp3'; // Replace or use `dhakMp3` import above
+const FALLBACK_MP3_URL = '../assets/dhak.mp3'; // Replace or use `dhakMp3` import above
 
 interface AudioControlProps {
   lang: 'bn' | 'en';
@@ -22,7 +16,7 @@ export const AudioControl: React.FC<AudioControlProps> = ({ lang }) => {
   useEffect(() => {
     if (USE_MP3_AUDIO) {
       // Swap `FALLBACK_MP3_URL` with `dhakMp3` once imported
-      const audio = new Audio(FALLBACK_MP3_URL);
+      const audio = new Audio(dhak.mp3);
       audio.loop = true;
       audio.preload = 'auto';
       audioRef.current = audio;
