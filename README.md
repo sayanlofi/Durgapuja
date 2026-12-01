@@ -2,7 +2,7 @@
 
 <img src="https://readme-typing-svg.demolab.com?font=Galada&size=44&duration=3500&pause=1200&color=B8252A&center=true&vCenter=true&width=700&lines=%E0%A6%AC%E0%A6%BE%E0%A6%A6%E0%A6%BE%E0%A6%AE%E0%A6%A4%E0%A6%B2%E0%A6%BE+%E0%A6%A6%E0%A7%81%E0%A6%B0%E0%A7%8D%E0%A6%97%E0%A6%BE+%E0%A6%AC%E0%A6%BE%E0%A6%A1%E0%A6%BC%E0%A6%BF;Badamtala+Durga+Bari" alt="Badamtala Durga Bari" />
 
-### 🪔 একটি পরিবার, চারটি উৎসব 🪔
+### 🪔 একটি পাড়া - একটি পরিবার 🪔
 *One family. Four festivals. A lifetime of memories.*
 
 <br/>
