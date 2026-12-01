@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { soundSynth } from '../lib/soundSynth';
 import { Volume2, VolumeX } from 'lucide-react';
+import dhakMp3 from '../assets/dhak.mp3';
 
-const USE_MP3_AUDIO = false;
-const FALLBACK_MP3_URL = '../assets/dhak.mp3'; // Replace or use `dhakMp3` import above
+const USE_MP3_AUDIO = true;
 
 interface AudioControlProps {
   lang: 'bn' | 'en';
@@ -15,8 +15,7 @@ export const AudioControl: React.FC<AudioControlProps> = ({ lang }) => {
 
   useEffect(() => {
     if (USE_MP3_AUDIO) {
-      // Swap `FALLBACK_MP3_URL` with `dhakMp3` once imported
-     const audio = new Audio(FALLBACK_MP3_URL);
+      const audio = new Audio(dhakMp3);
       audio.loop = true;
       audio.preload = 'auto';
       audioRef.current = audio;
