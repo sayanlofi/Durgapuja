@@ -36,7 +36,7 @@ export const translations = {
     nextFestival: "Next Festival",
     nextTour: "Next Tour",
     memories: "Our Memories",
-    community: "Our Community",
+    community: "Our Family",
     targets: "Next Targets",
     about: "About Us",
     wishWall: "Wish Wall",
