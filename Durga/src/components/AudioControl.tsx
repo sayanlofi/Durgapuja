@@ -1,6 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { soundSynth } from '../lib/soundSynth';
-import { Volume2, VolumeX, Disc } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
+
+// ============================================================================
+// LATER WHEN YOU ADD AN MP3:
+// 1. Put your file in `src/assets/dhak.mp3` (or `public/dhak.mp3`)
+// 2. Uncomment the import below and set USE_MP3_AUDIO = true
+// ============================================================================
+// import dhakMp3 from '../assets/dhak.mp3';
+const USE_MP3_AUDIO = false;
+const FALLBACK_MP3_URL = '/audio/dhak-sample.mp3'; // Replace or use `dhakMp3` import above
 
 interface AudioControlProps {
   lang: 'bn' | 'en';
@@ -8,34 +17,55 @@ interface AudioControlProps {
 
 export const AudioControl: React.FC<AudioControlProps> = ({ lang }) => {
   const [isPlaying, setIsPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const toggleAudio = () => {
+  useEffect(() => {
+    if (USE_MP3_AUDIO) {
+      // Swap `FALLBACK_MP3_URL` with `dhakMp3` once imported
+      const audio = new Audio(FALLBACK_MP3_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audioRef.current = audio;
+
+      return () => {
+        audio.pause();
+        audio.currentTime = 0;
+        audioRef.current = null;
+      };
+    }
+
+    return () => {
+      soundSynth.stopDhakLoop();
+    };
+  }, []);
+
+  const toggleAudio = async () => {
+    if (USE_MP3_AUDIO && audioRef.current) {
+      if (isPlaying) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        try {
+          await audioRef.current.play();
+          setIsPlaying(true);
+        } catch {
+          setIsPlaying(false);
+        }
+      }
+      return;
+    }
+
     if (isPlaying) {
       soundSynth.stopDhakLoop();
       setIsPlaying(false);
     } else {
       soundSynth.startDhakLoop();
-      soundSynth.playConchSound();
       setIsPlaying(true);
     }
   };
 
-  const playConchOnly = () => {
-    soundSynth.playConchSound();
-  };
-
   return (
     <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
-      {/* Conch Shell Quick Sound Button */}
-      <button
-        onClick={playConchOnly}
-        title={lang === 'bn' ? 'শঙ্খ ধ্বনি বাজান' : 'Blow Conch Shell'}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5] text-[#B8252A] border-2 border-[#B8252A] rounded-full shadow-md hover:bg-[#B8252A] hover:text-white transition-all text-xs font-semibold"
-      >
-        <Disc className="w-3.5 h-3.5 animate-spin-slow" />
-        <span>{lang === 'bn' ? 'শঙ্খ' : 'Conch'}</span>
-      </button>
-
       {/* Dhak Ambient Rhythm Toggle */}
       <button
         onClick={toggleAudio}
