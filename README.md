@@ -30,7 +30,7 @@ Four times a year, we leave our daily work behind and celebrate together:
 
 | | Festival | What it means to us |
 |---|---|---|
-| 🪷 | **Durga Puja** | The heart of everything. Dhak, dhunuchi, shiuli, and the whole family under one pandal. |
+| 🌟 | **Durga Puja** | The heart of everything. Dhak, dhunuchi, shiuli, and the whole family under one pandal. |
 | 🎨 | **Dol / Gopal Puja** | Abir, laughter and colour all over everyone. |
 | 🪔 | **Kali Puja** | A night of diyas, lights and togetherness. |
 | 🏞️ | **Annual Tour** | One trip a year, somewhere new, everyone together. |
@@ -101,7 +101,7 @@ Durgapuja/
     │   │   ├── IntroSequence.tsx    🌅 opening film
     │   │   ├── Hero3DCanvas.tsx     🏠 hero section
     │   │   ├── BengaliTitle.tsx     🖋️ "দুর্গা বাড়ি" calligraphy title
-    │   │   ├── DurgaMaa.tsx         🪷 Maa Durga illustration
+    │   │   ├── DurgaMaa.tsx         ✨ Maa Durga illustration
     │   │   ├── ShiuliCanvas.tsx     🌼 falling shiuli
     │   │   ├── SmokeCanvas.tsx      💨 agarbati and dhuno smoke
     │   │   ├── KashField.tsx        🌾 swaying kash phool
