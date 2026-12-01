@@ -98,7 +98,7 @@ export const IntroSequence: React.FC<IntroProps> = ({
             style={{ background: '#140a24' }}
             initial={{ opacity: 0.85 }}
             animate={{ opacity: 0 }}
-            transition={{ duration: 5, ease: 'easeOut' }}
+            transition={{ duration: 3.5, ease: 'easeOut' }}
           />
 
           {/* sun glow behind Maa */}
