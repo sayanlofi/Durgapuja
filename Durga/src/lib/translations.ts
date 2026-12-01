@@ -30,7 +30,7 @@ export const translations = {
     logout: "লগআউট",
   },
   en: {
-    heroTagline: "Akti Para - Akti Poriba",
+    heroTagline: "Akti Para - Akti Poribar",
     heroSub: "Durga Puja • Dol Jatra • Kali Puja • Annual Group Tour",
     openScrapbook: "Open Memories Diary",
     nextFestival: "Next Festival",
