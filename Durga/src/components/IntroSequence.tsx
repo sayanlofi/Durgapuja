@@ -17,7 +17,7 @@ import { SmokeCanvas } from './SmokeCanvas';
  */
 
 const SEEN_KEY = 'durga-bari-intro-seen';
-const TOTAL_MS = 7600;
+const TOTAL_MS = 5000;
 
 const alreadySeen = () => {
   try {
@@ -58,9 +58,9 @@ export const IntroSequence: React.FC<IntroProps> = ({
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const k = reduce ? 0.35 : 1;
     const timers = [
-      setTimeout(() => setPhase(1), 500 * k), // Maa Durga
-      setTimeout(() => setPhase(2), 2700 * k), // name
-      setTimeout(() => setPhase(3), 4300 * k), // tagline
+      setTimeout(() => setPhase(1), 400 * k), // Maa Durga
+      setTimeout(() => setPhase(2), 1800 * k), // name
+      setTimeout(() => setPhase(3), 3000 * k), // tagline
       setTimeout(finish, TOTAL_MS * k), // dissolve
     ];
     return () => {
@@ -70,7 +70,7 @@ export const IntroSequence: React.FC<IntroProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const tagline = lang === 'bn' ? 'একটি পরিবার, চারটি উৎসব' : 'One family, four festivals';
+  const tagline = lang === 'bn' ? 'একটি পাড়া - একটি পরিবার' : 'One family, four festivals';
 
   return (
     <AnimatePresence
@@ -83,7 +83,9 @@ export const IntroSequence: React.FC<IntroProps> = ({
         <motion.div
           key="durga-bari-intro"
           className="fixed inset-0 z-[100] overflow-hidden"
+          onPointerDown={finish}
           style={{
+            cursor: 'pointer',
             background:
               'linear-gradient(180deg,#1b1038 0%,#4a1d5c 28%,#b83a6a 55%,#f08a5d 78%,#ffd9a0 100%)',
           }}
@@ -226,19 +228,7 @@ export const IntroSequence: React.FC<IntroProps> = ({
             animate={{ width: '100%' }}
             transition={{ duration: TOTAL_MS / 1000, ease: 'linear' }}
           />
-
-          <button
-            onClick={finish}
-            className="absolute top-4 right-4 z-[40] rounded-full px-4 py-1.5 text-sm font-semibold"
-            style={{
-              background: 'rgba(255,248,234,.2)',
-              color: '#fff3d6',
-              border: '1px solid rgba(255,243,214,.5)',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            {lang === 'bn' ? 'এড়িয়ে যান' : 'Skip'}
-          </button>
+          
         </motion.div>
       )}
     </AnimatePresence>
