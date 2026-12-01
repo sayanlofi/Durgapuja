@@ -1,6 +1,6 @@
 export const translations = {
   bn: {
-    heroTagline: "একটি পরিবার, চারটি উৎসব",
+    heroTagline: "একটি পাড়া - একটি পরিবার",
     heroSub: "দুর্গাপূজা • দোল উৎসব • কালীপূজা • বার্ষিক ভ্রমণ",
     openScrapbook: "স্মৃতির খাতা খুলুন",
     nextFestival: "আসন্ন উৎসব",
@@ -30,7 +30,7 @@ export const translations = {
     logout: "লগআউট",
   },
   en: {
-    heroTagline: "Ekta Poribar, Chaar-ti Utsob",
+    heroTagline: "Akti Para - Akti Poriba",
     heroSub: "Durga Puja • Dol Jatra • Kali Puja • Annual Group Tour",
     openScrapbook: "Open Memories Diary",
     nextFestival: "Next Festival",
