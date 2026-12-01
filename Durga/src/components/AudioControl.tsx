@@ -16,7 +16,7 @@ export const AudioControl: React.FC<AudioControlProps> = ({ lang }) => {
   useEffect(() => {
     if (USE_MP3_AUDIO) {
       // Swap `FALLBACK_MP3_URL` with `dhakMp3` once imported
-      const audio = new Audio(dhak.mp3);
+     const audio = new Audio(FALLBACK_MP3_URL);
       audio.loop = true;
       audio.preload = 'auto';
       audioRef.current = audio;
