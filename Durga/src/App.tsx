@@ -3,16 +3,8 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { handleGoogleRedirect } from './lib/googleAuth';
 import { db } from './lib/firebase';
 import {
-  doc,
-  getDoc,
-  getDocs,
-  collection,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  query,
-  orderBy,
-  serverTimestamp,
+  doc, getDoc, getDocs, collection, addDoc, deleteDoc, updateDoc,
+  query, orderBy, serverTimestamp,
 } from 'firebase/firestore';
 import { Navbar } from './components/Navbar';
 import { AudioControl } from './components/AudioControl';
@@ -22,12 +14,14 @@ import { FestivalSection } from './components/FestivalSection';
 import { TourSection } from './components/TourSection';
 import { MemoriesSection } from './components/MemoriesSection';
 import { CommunitySection } from './components/CommunitySection';
+import { GroupChatSection } from './components/GroupChatSection'; // ← NEW
 import { TargetsSection } from './components/TargetsSection';
 import { AboutSection } from './components/AboutSection';
 import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
 import { ProfileModal } from './components/ProfileModal';
 import { Footer } from './components/Footer';
+import { MessageCircle } from 'lucide-react'; // ← for the hero chat bubble
 
 handleGoogleRedirect();
 
@@ -65,63 +59,30 @@ function MainApp() {
           getDoc(doc(db, 'settings', 'site')).catch(() => null),
         ]);
 
-      if (festSnap?.exists()) {
-        setFestival({ id: festSnap.id, ...festSnap.data() });
-      }
-      if (tourSnap?.exists()) {
-        setTour({ id: tourSnap.id, ...tourSnap.data() });
-      }
-      if (albumSnap) {
-        setAlbums(albumSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }
-      if (memSnap) {
-        setMembers(memSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }
-      if (tgtSnap) {
-        setTargets(tgtSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }
-      if (wishSnap) {
-        setWishes(wishSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }
-      if (setSnap?.exists()) {
-        setSettings({ id: setSnap.id, ...setSnap.data() });
-      }
+      if (festSnap?.exists()) setFestival({ id: festSnap.id, ...festSnap.data() });
+      if (tourSnap?.exists()) setTour({ id: tourSnap.id, ...tourSnap.data() });
+      if (albumSnap) setAlbums(albumSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      if (memSnap) setMembers(memSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      if (tgtSnap) setTargets(tgtSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      if (wishSnap) setWishes(wishSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      if (setSnap?.exists()) setSettings({ id: setSnap.id, ...setSnap.data() });
     } catch (err) {
       console.error('Data load error:', err);
     }
   }, []);
 
-  useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
+  useEffect(() => { loadAllData(); }, [loadAllData]);
 
-  // Login and the admin panel live in AdminModal
-  const openPanel = () => {
-    setIsProfileOpen(false);
-    setIsAdminOpen(true);
-  };
-
-  // Profile card: signed-in people see it, everyone else gets the login screen
+  const openPanel = () => { setIsProfileOpen(false); setIsAdminOpen(true); };
   const openProfile = () => {
-    if (!user) {
-      openPanel();
-      return;
-    }
-    setIsAdminOpen(false);
-    setIsProfileOpen(true);
+    if (!user) { openPanel(); return; }
+    setIsAdminOpen(false); setIsProfileOpen(true);
   };
 
   const handlePostWish = async (name: string, message: string, color: string) => {
-    if (!user) {
-      openPanel();
-      throw new Error('Please sign in with Google or Gmail first to post a wish.');
-    }
+    if (!user) { openPanel(); throw new Error('Please sign in with Google or Gmail first to post a wish.'); }
     const docRef = await addDoc(collection(db, 'wishes'), {
-      name,
-      message,
-      color,
-      authorEmail: user.email || '',
-      createdAt: serverTimestamp(),
+      name, message, color, authorEmail: user.email || '', createdAt: serverTimestamp(),
     });
     const newWish = { id: docRef.id, name, message, color, authorEmail: user.email || '' };
     setWishes((prev) => [newWish, ...prev]);
@@ -134,24 +95,12 @@ function MainApp() {
   };
 
   const handleToggleTargetDone = async (target: any) => {
-    if (!user) {
-      openPanel();
-      return;
-    }
-    if (!isAdmin) return; // only the admin can tick targets off
+    if (!user) { openPanel(); return; }
+    if (!isAdmin) return;
     const updatedDone = !target.done;
     const doneDate = updatedDone ? new Date().toISOString().split('T')[0] : '';
-    await updateDoc(doc(db, 'targets', String(target.id)), {
-      done: updatedDone,
-      done_date: doneDate,
-    });
-    setTargets((prev) =>
-      prev.map((t) =>
-        String(t.id) === String(target.id)
-          ? { ...t, done: updatedDone, done_date: doneDate }
-          : t
-      )
-    );
+    await updateDoc(doc(db, 'targets', String(target.id)), { done: updatedDone, done_date: doneDate });
+    setTargets((prev) => prev.map((t) => String(t.id) === String(target.id) ? { ...t, done: updatedDone, done_date: doneDate } : t));
   };
 
   return (
@@ -167,67 +116,50 @@ function MainApp() {
 
       <AudioControl lang={lang} />
 
-      <Hero3DCanvas
-        lang={lang}
-        onExploreClick={() => scrollToSection('memories')}
-      />
+      {/* Hero wrapped in a relative container so the chat bubble (your desktop circle)
+          sits INSIDE the hero and scrolls away with it — no overlap on other sections.
+          Tweak top/left % to nudge it exactly onto your circle. */}
+      <div className="relative">
+        <Hero3DCanvas lang={lang} onExploreClick={() => scrollToSection('memories')} />
 
-      <FestivalSection
-        festival={festival}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-      />
+        {/* Desktop-only floating chat bubble (hidden on mobile — mobile uses the bottom tab) */}
+        <button
+          type="button"
+          onClick={() => scrollToSection('chat')}
+          aria-label={lang === 'bn' ? 'চ্যাট' : 'Chat'}
+          className="hidden lg:flex absolute left-[14%] top-[68%] z-30 items-center gap-2
+                     bg-[#FFFDF5] border-2 border-[#B8252A] rounded-2xl px-4 py-3
+                     text-[#B8252A] font-bold shadow-[0_8px_20px_rgba(44,24,16,0.18)]
+                     hover:bg-red-50 hover:-translate-y-0.5 transition-all cursor-pointer animate-float-slow"
+        >
+          <span className="relative">
+            <MessageCircle className="w-6 h-6" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-[#FFFDF5]" />
+          </span>
+          <span className="font-handwriting text-lg leading-none">{lang === 'bn' ? 'চ্যাট' : 'Chat'}</span>
+        </button>
+      </div>
 
-      <TourSection
-        tour={tour}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-      />
-
-      <MemoriesSection
-        albums={albums}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-      />
-
+      <FestivalSection festival={festival} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
+      <TourSection tour={tour} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
+      <MemoriesSection albums={albums} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
       <CommunitySection lang={lang} onRequestLogin={openPanel} />
 
-      <TargetsSection
-        targets={targets}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-        onToggleDone={handleToggleTargetDone}
-      />
+      {/* ← NEW chat section */}
+      <GroupChatSection lang={lang} onRequireLogin={openPanel} />
 
-      <AboutSection
-        settings={settings}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-      />
+      <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
+      <AboutSection settings={settings} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
 
       <div className="relative">
-        <WishWallSection
-          wishes={wishes}
-          lang={lang}
-          isAdmin={isAdmin}
-          onSubmitWish={handlePostWish}
-          onDeleteWish={handleDeleteWish}
-        />
+        <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
         {!user && (
           <div className="max-w-5xl mx-auto px-4 pb-6 -mt-2 flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs">
             <span className="font-semibold text-stone-800">
               Viewing only — sign in with Google or Gmail to write wishes or update items.
             </span>
-            <button
-              type="button"
-              onClick={openPanel}
-              className="px-3 py-1.5 bg-[#991B1B] text-white font-bold rounded hover:bg-red-900 cursor-pointer"
-            >
+            <button type="button" onClick={openPanel}
+              className="px-3 py-1.5 bg-[#991B1B] text-white font-bold rounded hover:bg-red-900 cursor-pointer">
               Login to Write
             </button>
           </div>
@@ -236,25 +168,11 @@ function MainApp() {
 
       <Footer lang={lang} />
 
-      <AdminModal
-        isOpen={isAdminOpen}
-        initialView="panel"
-        onClose={() => setIsAdminOpen(false)}
-        onOpenProfile={openProfile}
-        festival={festival}
-        tour={tour}
-        albums={albums}
-        members={members}
-        targets={targets}
-        settings={settings}
-        onRefreshData={loadAllData}
-      />
+      <AdminModal isOpen={isAdminOpen} initialView="panel" onClose={() => setIsAdminOpen(false)}
+        onOpenProfile={openProfile} festival={festival} tour={tour} albums={albums}
+        members={members} targets={targets} settings={settings} onRefreshData={loadAllData} />
 
-      <ProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        onOpenAdminPanel={openPanel}
-      />
+      <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} onOpenAdminPanel={openPanel} />
     </div>
   );
 }
