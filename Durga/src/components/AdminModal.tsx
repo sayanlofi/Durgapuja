@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { X, Lock, Save, Plus, Trash2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 
-interface RoutePointInput {
+interface RouteStationInput {
   place: string;
   day: string;
   lat?: number;
@@ -32,7 +32,7 @@ interface AdminModalProps {
   onRefreshData: () => void;
 }
 
-const DEFAULT_ROUTE_POINTS: RoutePointInput[] = [
+const DEFAULT_ROUTE_POINTS: RouteStationInput[] = [
   { place: 'Kolkata (Sealdah)', day: 'Day 1 Departure' },
   { place: 'NJP Station', day: 'Day 2 Morning' },
   { place: 'Kurseong Tea Estate', day: 'Day 2 Stay' },
@@ -82,7 +82,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     budget: string;
     meeting_point: string;
     description: string;
-    route_points: RoutePointInput[];
+    route_points: RouteStationInput[];
     images: string[];
   }>({
     id: tour?.id || 'next',
@@ -271,7 +271,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         },
         { merge: true }
       );
-      showToast('Next Tour updated!');
+      showToast('Next Tour & Route Stations updated!');
       onRefreshData();
     } catch (err: any) {
       showToast(err.message || 'Failed to update tour details', 'error');
@@ -669,4 +669,253 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         })
                       }
                       placeholder="/images/tour_mountains.jpg"
-                      className="w-full px-3 py-2 border rounded text-sm text-
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  {/* Journey Route Stations Manager */}
+                  <div className="bg-amber-50/70 p-4 rounded-lg border border-amber-300 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-xs text-amber-950 uppercase tracking-wider">
+                        Journey Route Stations
+                      </h4>
+                      <span className="text-[11px] font-semibold text-amber-800">
+                        {tourForm.route_points.length} stops
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Station / Place (e.g., Puri Beach)"
+                        value={newStation.place}
+                        onChange={(e) => setNewStation({ ...newStation, place: e.target.value })}
+                        className="sm:col-span-6 px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Day / Note (e.g., Day 2 Morning)"
+                        value={newStation.day}
+                        onChange={(e) => setNewStation({ ...newStation, day: e.target.value })}
+                        className="sm:col-span-4 px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddStation}
+                        className="sm:col-span-2 px-3 py-1.5 bg-amber-800 text-white font-bold text-xs rounded hover:bg-amber-900 flex items-center justify-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {tourForm.route_points.map((pt, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2 rounded border border-amber-200"
+                        >
+                          <span className="sm:col-span-1 text-[11px] font-bold text-amber-900 text-center">
+                            #{idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={pt.place}
+                            onChange={(e) => handleUpdateStation(idx, 'place', e.target.value)}
+                            placeholder="Station name"
+                            className="sm:col-span-5 px-2.5 py-1 border rounded text-xs text-stone-900 bg-white"
+                          />
+                          <input
+                            type="text"
+                            value={pt.day}
+                            onChange={(e) => handleUpdateStation(idx, 'day', e.target.value)}
+                            placeholder="Day / timing"
+                            className="sm:col-span-5 px-2.5 py-1 border rounded text-xs text-stone-900 bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStation(idx)}
+                            className="sm:col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1"
+                            title="Remove station"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleSaveTour}
+                    className="px-6 py-2.5 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Tour Details</span>
+                  </button>
+                </div>
+              )}
+
+              {activeTab === 'members' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Community Members</h3>
+                  <div className="bg-stone-100 p-4 rounded border border-stone-300 space-y-3">
+                    <h4 className="font-bold text-xs text-stone-800 uppercase">Add New Member</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder="Member Name"
+                        value={newMember.name}
+                        onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role / Title"
+                        value={newMember.role}
+                        onChange={(e) => setNewMember({ ...newMember, role: e.target.value })}
+                        className="px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      placeholder="Personal Quote..."
+                      value={newMember.quote}
+                      onChange={(e) => setNewMember({ ...newMember, quote: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <input
+                        type="text"
+                        placeholder="/images/member1.jpg"
+                        value={newMember.photo_url}
+                        onChange={(e) => setNewMember({ ...newMember, photo_url: e.target.value })}
+                        className="flex-1 min-w-[180px] px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                      />
+                      <button
+                        onClick={handleAddMember}
+                        className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Member</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {members.map((mem) => (
+                      <div
+                        key={mem.id}
+                        className="flex items-center justify-between p-3 bg-white rounded border border-stone-200"
+                      >
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={mem.photo_url || '/images/member1.jpg'}
+                            alt={mem.name}
+                            className="w-10 h-10 rounded-full object-cover"
+                          />
+                          <div>
+                            <span className="font-bold text-sm text-stone-900">{mem.name}</span>
+                            <span className="text-xs text-stone-500 block">{mem.role}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteMember(mem.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'targets' && (
+                <div className="space-y-6">
+                  <h3 className="font-bold text-stone-900 text-lg">Manage Diary Preparation Targets</h3>
+                  <div className="bg-purple-50 p-4 rounded border border-purple-200 space-y-3">
+                    <h4 className="font-bold text-xs text-purple-900 uppercase">Add Target Item</h4>
+                    <input
+                      type="text"
+                      placeholder="Target Title..."
+                      value={newTarget.title}
+                      onChange={(e) => setNewTarget({ ...newTarget, title: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Optional Note..."
+                      value={newTarget.note}
+                      onChange={(e) => setNewTarget({ ...newTarget, note: e.target.value })}
+                      className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
+                    />
+                    <button
+                      onClick={handleAddTarget}
+                      className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Target</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {targets.map((tgt) => (
+                      <div
+                        key={tgt.id}
+                        className="flex items-center justify-between p-3 bg-white rounded border border-stone-200"
+                      >
+                        <div>
+                          <span
+                            className={`font-bold text-sm ${
+                              tgt.done ? 'line-through text-stone-400' : 'text-stone-900'
+                            }`}
+                          >
+                            {tgt.title}
+                          </span>
+                          {tgt.note && (
+                            <span className="text-xs text-stone-500 block">{tgt.note}</span>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => handleDeleteTarget(tgt.id)}
+                          className="text-red-700 hover:text-red-900 p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'settings' && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-stone-900 text-lg">Site Settings & Statistics</h3>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">About Story</label>
+                    <textarea
+                      rows={4}
+                      value={settingsForm.about_story}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, about_story: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSaveSettings}
+                    className="px-6 py-2.5 bg-stone-900 text-white font-bold text-xs rounded shadow hover:bg-stone-800 transition-colors flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Settings</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
