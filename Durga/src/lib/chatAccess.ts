@@ -1,4 +1,4 @@
-import { useEffect, useState } 'react';
+import { useEffect, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { useAuth, emailKey } from '../contexts/AuthContext';
