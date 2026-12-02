@@ -1,347 +1,360 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Edit3 } from 'lucide-react';
-import { collection, getDocs } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Clock, Lock, Send, Trash2 } from 'lucide-react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useAuth } from '../contexts/AuthContext';
 import { translations } from '../lib/translations';
 
-interface Member {
-  id: number | string;
-  name: string;
-  role: string;
-  photo_url: string;
-  quote: string;
-  order_index?: number;
-  email?: string;
-}
-
 interface CommunitySectionProps {
-  members: Member[];
   lang: 'bn' | 'en';
-  isAdmin: boolean;
-  onEdit: () => void;
+  onRequestLogin?: () => void;
 }
 
-const formatNameWithNickname = (name: string, nickname?: string): string => {
-  const cleanName = (name || '').trim();
-  const cleanNick = (nickname || '').trim();
-  if (!cleanNick) return cleanName;
-  if (cleanName.includes(`( ${cleanNick} )`) || cleanName.includes(`(${cleanNick})`)) {
-    return cleanName;
-  }
-  return `${cleanName} ( ${cleanNick} )`;
+interface FamilyComment {
+  id: string; // = author's uid
+  authorUid: string;
+  authorEmail: string;
+  name: string;
+  text: string;
+  createdAtMs: number;
+}
+
+interface Profile {
+  name?: string;
+  nickname?: string;
+  photoUrl?: string;
+}
+
+const MAX_LEN = 300;
+
+const copy = {
+  bn: {
+    placeholder: 'পরিবারের জন্য কিছু লিখুন…',
+    post: 'পোস্ট করুন',
+    posting: 'পোস্ট হচ্ছে…',
+    posted: 'আপনি কমেন্ট করেছেন। নতুন কিছু লিখতে হলে আগে নিচের আপনার কমেন্টটি মুছুন।',
+    login: 'কমেন্ট দেখতে সবাই পারবেন, লিখতে লগইন করুন।',
+    loginBtn: 'লগইন',
+    pending: 'অ্যাডমিনের অনুমোদনের অপেক্ষায় আছেন। অনুমোদন পেলে কমেন্ট লিখতে পারবেন।',
+    rejected: 'আপনার অনুরোধ অনুমোদিত হয়নি।',
+    recheck: 'আবার দেখুন',
+    empty: 'এখনো কোনো কমেন্ট নেই। প্রথমটি আপনার হোক!',
+    del: 'মুছুন',
+    confirmDelete: 'এই কমেন্টটি মুছে ফেলবেন?',
+    failed: 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।',
+    denied: 'আপনি আগেই একটি কমেন্ট করেছেন। নতুন লিখতে আগেরটি মুছুন।',
+    loading: 'লোড হচ্ছে…',
+  },
+  en: {
+    placeholder: 'Write something for the family…',
+    post: 'Post comment',
+    posting: 'Posting…',
+    posted: 'You have already posted. To write a new comment, delete yours below first.',
+    login: 'Everyone can read. Sign in to write a comment.',
+    loginBtn: 'Sign in',
+    pending: 'Waiting for admin approval. You can write once you are approved.',
+    rejected: 'Your request was not approved.',
+    recheck: 'Check again',
+    empty: 'No comments yet. Be the first one!',
+    del: 'Delete',
+    confirmDelete: 'Delete this comment?',
+    failed: 'Something went wrong. Please try again.',
+    denied: 'You already have a comment. Delete it before writing a new one.',
+    loading: 'Loading…',
+  },
 };
 
-export const CommunitySection: React.FC<CommunitySectionProps> = ({
-  members,
-  lang,
-  isAdmin,
-  onEdit,
-}) => {
+const timeAgo = (ms: number, lang: 'bn' | 'en'): string => {
+  const diffSec = Math.round((ms - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  if (abs < 60) return rtf.format(0, 'second');
+  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
+  if (abs < 86400 * 30) return rtf.format(Math.round(diffSec / 86400), 'day');
+  return new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+const Avatar: React.FC<{ src?: string; name: string }> = ({ src, name }) =>
+  src ? (
+    <img
+      src={src}
+      alt={name}
+      className="w-12 h-12 rounded-full object-cover border-2 border-amber-400 shrink-0"
+    />
+  ) : (
+    <div
+      aria-hidden="true"
+      className="w-12 h-12 rounded-full bg-[#B8252A] text-white font-bold text-lg flex items-center justify-center border-2 border-amber-400 shrink-0"
+    >
+      {(name || '?').trim()[0]?.toUpperCase() || '?'}
+    </div>
+  );
+
+export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang, onRequestLogin }) => {
   const t = translations[lang];
-  const [isPaused, setIsPaused] = useState(false);
-  const [spotlightIdx, setSpotlightIdx] = useState(0);
-  const [syncedMembers, setSyncedMembers] = useState<Member[]>([]);
+  const c = copy[lang];
+  const { user, isAdmin, isApproved, familyStatus, loading, refreshStatus } = useAuth();
 
-  const defaultMembers: Member[] = [
-    {
-      id: 1,
-      name: 'Sourav Mukherjee',
-      role: 'Club President & Lead Dhaki',
-      photo_url: '/images/member2.jpg',
-      quote: 'Durga Bari is where my heart beats loudest during Sasthi morning dhak rhythms.',
-      order_index: 1,
-    },
-    {
-      id: 2,
-      name: 'Anindita Roy',
-      role: 'Cultural Secretary & Bhog Lead',
-      photo_url: '/images/member1.jpg',
-      quote: 'Cooking Payesh for 200 members with aunty gang is my happiest annual ritual!',
-      order_index: 2,
-    },
-    {
-      id: 3,
-      name: 'Prabir Banerji',
-      role: 'Senior Trustee & Tour Organiser',
-      photo_url: '/images/member3.jpg',
-      quote: 'Traveling together creates bonds stronger than blood. Durga Bari is family.',
-      order_index: 3,
-    },
-    {
-      id: 4,
-      name: 'Tiyasa Sengupta',
-      role: 'Youth Coordinator & Alpona Artist',
-      photo_url: '/images/member1.jpg',
-      quote: 'Designing the 40ft sasthi Alpona with late night chai is pure magic.',
-      order_index: 4,
-    },
-    {
-      id: 5,
-      name: 'Debasis Dasgupta',
-      role: 'Treasurer & Sound Lead',
-      photo_url: '/images/member2.jpg',
-      quote: 'Every rupee spent here brings 100 Smiles in our community.',
-      order_index: 5,
-    },
-    {
-      id: 6,
-      name: 'Mousumi & Biplab Bose',
-      role: 'Decoration Leads',
-      photo_url: '/images/member3.jpg',
-      quote: 'Transforming raw bamboo into a lit pandal gives us tears of joy.',
-      order_index: 6,
-    },
-  ];
+  const [comments, setComments] = useState<FamilyComment[]>([]);
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [ready, setReady] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
+  // Live comments, newest first
   useEffect(() => {
-    let active = true;
-
-    const mergeProfilesAndMembers = async () => {
-      const baseList = members && members.length > 0 ? members : defaultMembers;
-
-      try {
-        const [profSnap, famSnap] = await Promise.all([
-          getDocs(collection(db, 'user_profiles')).catch(() => null),
-          getDocs(collection(db, 'family_allowlist')).catch(() => null),
-        ]);
-
-        const profileMap = new Map<
-          string,
-          { name?: string; nickname?: string; photoUrl?: string }
-        >();
-
-        famSnap?.docs.forEach((d) => {
-          const data = d.data();
-          const em = (data.email || '').trim().toLowerCase();
-          if (em) {
-            profileMap.set(em, {
-              name: data.name,
-              nickname: data.nickname,
-              photoUrl: data.photoUrl,
-            });
-          }
-        });
-
-        profSnap?.docs.forEach((d) => {
-          const data = d.data();
-          const em = (data.email || '').trim().toLowerCase();
-          if (em) {
-            const existing = profileMap.get(em) || {};
-            profileMap.set(em, {
-              name: data.name || existing.name,
-              nickname: data.nickname !== undefined ? data.nickname : existing.nickname,
-              photoUrl: data.photoUrl || existing.photoUrl,
-            });
-          }
-        });
-
-        const updatedBase = baseList.map((mem) => {
-          const matchedProfile = Array.from(profileMap.entries()).find(([em, prof]) => {
-            if (mem.email && mem.email.toLowerCase() === em) return true;
-            const baseMemberName = (mem.name || '').split('(')[0].trim().toLowerCase();
-            const profBaseName = (prof.name || '').trim().toLowerCase();
-            return profBaseName && baseMemberName === profBaseName;
-          });
-
-          if (!matchedProfile) return mem;
-          const [, prof] = matchedProfile;
-          const resolvedName = prof.name || mem.name;
-
-          return {
-            ...mem,
-            name: formatNameWithNickname(resolvedName, prof.nickname),
-            photo_url: prof.photoUrl || mem.photo_url || '/images/member1.jpg',
-          };
-        });
-
-        const existingKeys = new Set(
-          updatedBase.map((m) => `${(m.email || '').toLowerCase()}|${m.name.toLowerCase()}`)
+    const q = query(collection(db, 'family_comments'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setComments(
+          snap.docs.map((d) => {
+            const data = d.data({ serverTimestamps: 'estimate' });
+            return {
+              id: d.id,
+              authorUid: data.authorUid || d.id,
+              authorEmail: String(data.authorEmail || '').toLowerCase(),
+              name: data.name || '',
+              text: data.text || '',
+              createdAtMs: data.createdAt?.toMillis?.() ?? Date.now(),
+            };
+          })
         );
-
-        const extraFamilyCards: Member[] = [];
-        profileMap.forEach((prof, em) => {
-          const label = formatNameWithNickname(prof.name || em.split('@')[0], prof.nickname);
-          const key = `${em}|${label.toLowerCase()}`;
-          const alreadyIncluded = updatedBase.some(
-            (m) =>
-              (m.email && m.email.toLowerCase() === em) ||
-              m.name.toLowerCase().includes((prof.name || '___').trim().toLowerCase())
-          );
-          if (!existingKeys.has(key) && !alreadyIncluded && prof.name) {
-            existingKeys.add(key);
-            extraFamilyCards.push({
-              id: `family-${em}`,
-              name: label,
-              role: 'Family Member',
-              photo_url: prof.photoUrl || '/images/member1.jpg',
-              quote: 'Proud member of Durga Bari Poribar.',
-              email: em,
-            });
-          }
-        });
-
-        if (active) {
-          setSyncedMembers([...updatedBase, ...extraFamilyCards]);
-        }
-      } catch {
-        if (active) {
-          setSyncedMembers(baseList);
-        }
+        setReady(true);
+      },
+      (err) => {
+        console.error('[family_comments]', err);
+        setReady(true);
       }
-    };
+    );
+    return unsub;
+  }, []);
 
-    mergeProfilesAndMembers();
-    return () => {
-      active = false;
-    };
-  }, [members]);
-
-  const memberList = syncedMembers.length > 0 ? syncedMembers : members?.length ? members : defaultMembers;
-
-  const col1 = memberList.filter((_, i) => i % 3 === 0);
-  const col2 = memberList.filter((_, i) => i % 3 === 1);
-  const col3 = memberList.filter((_, i) => i % 3 === 2);
-
+  // Live profiles: name / nickname / photo are looked up at display time,
+  // so changing your profile updates every comment automatically.
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (!isPaused && memberList.length > 0) {
-        setSpotlightIdx((prev) => (prev + 1) % memberList.length);
-      }
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [isPaused, memberList.length]);
+    const unsub = onSnapshot(
+      collection(db, 'user_profiles'),
+      (snap) => {
+        const map: Record<string, Profile> = {};
+        snap.docs.forEach((d) => {
+          const p = d.data();
+          const em = String(p.email || '').trim().toLowerCase();
+          if (em) map[em] = { name: p.name, nickname: p.nickname, photoUrl: p.photoUrl };
+        });
+        setProfiles(map);
+      },
+      () => {}
+    );
+    return unsub;
+  }, []);
+
+  const myEmail = (user?.email || '').trim().toLowerCase();
+  const myComment = user ? comments.find((cm) => cm.authorUid === user.uid) : undefined;
+
+  const post = async () => {
+    const text = draft.trim();
+    if (!user || !text || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const name = profiles[myEmail]?.name || user.displayName || myEmail.split('@')[0];
+      await setDoc(doc(db, 'family_comments', user.uid), {
+        authorUid: user.uid,
+        authorEmail: myEmail,
+        name,
+        text,
+        createdAt: serverTimestamp(),
+      });
+      setDraft('');
+    } catch (e: any) {
+      setError(e?.code === 'permission-denied' ? c.denied : c.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    if (!window.confirm(c.confirmDelete)) return;
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'family_comments', id));
+    } catch {
+      setError(c.failed);
+    }
+  };
+
+  const renderComposer = () => {
+    if (loading) return null;
+
+    if (!user) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
+          <span className="flex items-center gap-2 text-sm text-stone-200">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            {c.login}
+          </span>
+          <button
+            type="button"
+            onClick={onRequestLogin}
+            className="px-4 py-2 bg-[#B8252A] hover:bg-red-800 text-white text-sm font-bold rounded-lg cursor-pointer"
+          >
+            {c.loginBtn}
+          </button>
+        </div>
+      );
+    }
+
+    if (!isApproved) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
+          <span className="flex items-center gap-2 text-sm text-stone-200">
+            <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+            {familyStatus === 'rejected' ? c.rejected : c.pending}
+          </span>
+          <button
+            type="button"
+            onClick={refreshStatus}
+            className="px-4 py-2 bg-stone-700 hover:bg-stone-600 text-white text-sm font-bold rounded-lg cursor-pointer"
+          >
+            {c.recheck}
+          </button>
+        </div>
+      );
+    }
+
+    if (myComment) {
+      return (
+        <div className="rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4 text-sm text-stone-200">
+          {c.posted}
+        </div>
+      );
+    }
+
+    return (
+      <div className="rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
+        <textarea
+          rows={3}
+          maxLength={MAX_LEN}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={c.placeholder}
+          className="w-full resize-none rounded-xl bg-stone-950/70 border border-stone-700 focus:border-amber-400 focus:outline-none px-3 py-2.5 text-stone-100 placeholder:text-stone-500"
+        />
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <span className="text-xs text-stone-400">
+            {draft.length}/{MAX_LEN}
+          </span>
+          <button
+            type="button"
+            onClick={post}
+            disabled={busy || !draft.trim()}
+            className="flex items-center gap-2 px-4 py-2 bg-[#B8252A] hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-lg cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            {busy ? c.posting : c.post}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <section
       id="community"
       className="py-20 relative paper-texture bg-[#18111e] text-white overflow-hidden"
     >
-      <div className="max-w-6xl mx-auto px-4 relative z-10">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-12 gap-4">
-          <div>
-            <div className="washi-tape px-4 py-1 text-xs font-bold text-amber-900 inline-block mb-2">
-              ✦ DURGA BARI PORIBAR ✦
-            </div>
-            <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-amber-300">
-              {t.community}
-            </h2>
+      <div className="max-w-3xl mx-auto px-4 relative z-10">
+        <div className="mb-8">
+          <div className="washi-tape px-4 py-1 text-xs font-bold text-amber-900 inline-block mb-2">
+            ✦ DURGA BARI PORIBAR ✦
           </div>
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="flex items-center gap-2 px-4 py-2 bg-amber-600 text-stone-900 rounded-md font-bold text-xs shadow-md hover:bg-amber-500 transition-all cursor-pointer"
-            >
-              <Edit3 className="w-4 h-4" />
-              <span>{t.editSection}</span>
-            </button>
-          )}
+          <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-amber-300">
+            {t.community}
+          </h2>
         </div>
 
-        <div
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
-          className="relative min-h-[500px] border-2 border-amber-500/30 rounded-2xl p-6 bg-purple-950/40 backdrop-blur-md overflow-hidden transform perspective-1000 rotate-x-2"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="space-y-6">
-              {col1.map((mem) => {
-                const isSpotlight = memberList[spotlightIdx]?.id === mem.id;
-                return (
-                  <motion.div
-                    key={mem.id}
-                    animate={{ scale: isSpotlight ? 1.05 : 1 }}
-                    className={`p-4 rounded-xl border transition-all ${
-                      isSpotlight
-                        ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_25px_rgba(244,162,89,0.4)]'
-                        : 'bg-stone-900/80 border-stone-700 hover:border-amber-400/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={mem.photo_url || '/images/member1.jpg'}
-                        alt={mem.name}
-                        className="w-16 h-16 rounded-full object-cover border-2 border-amber-400"
-                      />
-                      <div>
-                        <h4 className="font-bold text-amber-200 text-lg">{mem.name}</h4>
-                        <span className="text-xs text-amber-400/80 font-semibold">{mem.role}</span>
-                      </div>
-                    </div>
-                    <p className="font-handwriting text-xl text-stone-200 mt-3 italic">
-                      "{mem.quote}"
-                    </p>
-                  </motion.div>
-                );
-              })}
-            </div>
+        <div className="rounded-2xl border-2 border-amber-500/30 bg-purple-950/40 backdrop-blur-md p-4 sm:p-6 space-y-4">
+          {renderComposer()}
 
-            <div className="space-y-6 md:translate-y-6">
-              {col2.map((mem) => {
-                const isSpotlight = memberList[spotlightIdx]?.id === mem.id;
-                return (
-                  <motion.div
-                    key={mem.id}
-                    animate={{ scale: isSpotlight ? 1.05 : 1 }}
-                    className={`p-4 rounded-xl border transition-all ${
-                      isSpotlight
-                        ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_25px_rgba(244,162,89,0.4)]'
-                        : 'bg-stone-900/80 border-stone-700 hover:border-amber-400/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={mem.photo_url || '/images/member2.jpg'}
-                        alt={mem.name}
-                        className="w-16 h-16 rounded-full object-cover border-2 border-amber-400"
-                      />
-                      <div>
-                        <h4 className="font-bold text-amber-200 text-lg">{mem.name}</h4>
-                        <span className="text-xs text-amber-400/80 font-semibold">{mem.role}</span>
-                      </div>
-                    </div>
-                    <p className="font-handwriting text-xl text-stone-200 mt-3 italic">
-                      "{mem.quote}"
-                    </p>
-                  </motion.div>
-                );
-              })}
+          {error && (
+            <div role="alert" className="rounded-lg bg-red-900/70 border border-red-500/60 px-3 py-2 text-sm">
+              {error}
             </div>
+          )}
 
-            <div className="space-y-6 md:-translate-y-3">
-              {col3.map((mem) => {
-                const isSpotlight = memberList[spotlightIdx]?.id === mem.id;
-                return (
-                  <motion.div
-                    key={mem.id}
-                    animate={{ scale: isSpotlight ? 1.05 : 1 }}
-                    className={`p-4 rounded-xl border transition-all ${
-                      isSpotlight
-                        ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_25px_rgba(244,162,89,0.4)]'
-                        : 'bg-stone-900/80 border-stone-700 hover:border-amber-400/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={mem.photo_url || '/images/member3.jpg'}
-                        alt={mem.name}
-                        className="w-16 h-16 rounded-full object-cover border-2 border-amber-400"
-                      />
-                      <div>
-                        <h4 className="font-bold text-amber-200 text-lg">{mem.name}</h4>
-                        <span className="text-xs text-amber-400/80 font-semibold">{mem.role}</span>
+          {!ready ? (
+            <p className="text-center text-sm text-stone-300 py-8">{c.loading}</p>
+          ) : comments.length === 0 ? (
+            <p className="text-center text-sm text-stone-300 py-8">{c.empty}</p>
+          ) : (
+            <div className="space-y-3">
+              <AnimatePresence initial={false}>
+                {comments.map((cm) => {
+                  const prof = profiles[cm.authorEmail];
+                  const name = prof?.name || cm.name || cm.authorEmail.split('@')[0];
+                  const nick = (prof?.nickname || '').trim();
+                  const mine = user?.uid === cm.authorUid;
+                  return (
+                    <motion.article
+                      key={cm.id}
+                      layout
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: -24 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+                      className={`flex gap-3 p-4 rounded-2xl border ${
+                        mine
+                          ? 'bg-amber-500/10 border-amber-400/60'
+                          : 'bg-stone-900/80 border-stone-700'
+                      }`}
+                    >
+                      <Avatar src={prof?.photoUrl} name={name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h4 className="font-bold text-amber-200 break-words">{name}</h4>
+                          {nick && (
+                            <span className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 px-2 py-0.5 rounded-full">
+                              {nick}
+                            </span>
+                          )}
+                          <span className="text-xs text-stone-400 sm:ml-auto">
+                            {timeAgo(cm.createdAtMs, lang)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-stone-100 whitespace-pre-wrap break-words">
+                          {cm.text}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-handwriting text-xl text-stone-200 mt-3 italic">
-                      "{mem.quote}"
-                    </p>
-                  </motion.div>
-                );
-              })}
+                      {(isAdmin || (mine && isApproved)) && (
+                        <button
+                          type="button"
+                          onClick={() => remove(cm.id)}
+                          title={c.del}
+                          aria-label={c.del}
+                          className="self-start p-1.5 text-stone-400 hover:text-red-400 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </motion.article>
+                  );
+                })}
+              </AnimatePresence>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </section>
