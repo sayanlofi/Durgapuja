@@ -1,16 +1,22 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { translations } from '../lib/translations';
-import { BookMarked, Globe, Lock, LogOut, Sparkles } from 'lucide-react';
+import { BookMarked, Globe, Lock, LogOut, Sparkles, UserCircle } from 'lucide-react';
 
 interface NavbarProps {
   lang: 'bn' | 'en';
   onToggleLang: () => void;
   onOpenAdmin: () => void;
+  onOpenProfile?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin }) => {
-  const { isAdmin, signOut } = useAuth();
+export const Navbar: React.FC<NavbarProps> = ({
+  lang,
+  onToggleLang,
+  onOpenAdmin,
+  onOpenProfile,
+}) => {
+  const { user, isAdmin, signOut } = useAuth();
   const t = translations[lang];
 
   const navItems = [
@@ -25,7 +31,6 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
 
   return (
     <>
-      {/* Desktop Right Edge Bookmark Diary Tabs */}
       <aside className="hidden lg:flex fixed right-0 top-1/4 z-40 flex-col gap-2 pointer-events-auto">
         {navItems.map((item, idx) => (
           <a
@@ -40,9 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
         ))}
       </aside>
 
-      {/* Top Controls Floating Bar: Language Switcher & Admin Status */}
-      <div className="fixed top-4 left-4 z-[60] pointer-events-auto flex items-center gap-3">
-        {/* Language Toggle */}
+      <div className="fixed top-4 left-4 z-[60] pointer-events-auto flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onToggleLang}
@@ -52,18 +55,30 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
           <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
         </button>
 
-        {/* Admin Login / Open Panel Controls (only real admins see "Admin Active") */}
-        {isAdmin ? (
+        {user ? (
           <div className="flex items-center gap-1.5 bg-[#B8252A] text-white px-2.5 py-1 rounded-full shadow-md text-xs font-bold">
             <button
               type="button"
               onClick={onOpenAdmin}
-              title="Open Admin Panel"
+              title="Open Portal"
               className="flex items-center gap-1.5 px-1 py-0.5 hover:text-amber-200 transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin" />
-              <span>Admin Active</span>
+              <span>{isAdmin ? 'Admin Active' : 'Family Active'}</span>
             </button>
+
+            {onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                title="My Profile"
+                className="flex items-center gap-1 px-2 py-0.5 bg-white/15 hover:bg-white/25 rounded-full transition-colors cursor-pointer"
+              >
+                <UserCircle className="w-3.5 h-3.5 text-amber-200" />
+                <span>My Profile</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={(e) => {
@@ -88,7 +103,6 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
         )}
       </div>
 
-      {/* Mobile Sticky Bottom Scrapbook Navigation Bar */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FFFDF5]/95 backdrop-blur-md border-t-2 border-[#B8252A] px-2 py-2 shadow-2xl flex items-center justify-around">
         {navItems.slice(0, 5).map((item) => (
           <a
