@@ -9,6 +9,7 @@ import {
   addDoc,
   deleteDoc,
   collection,
+  getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
 import {
@@ -21,6 +22,8 @@ import {
   LogOut,
   ShieldAlert,
   Mail,
+  Check,
+  UserCircle,
 } from 'lucide-react';
 
 interface RoutePointInput {
@@ -36,8 +39,16 @@ interface ScheduleItemInput {
   desc: string;
 }
 
+interface FamilyEntry {
+  id: string;
+  name: string;
+  email: string;
+  status?: 'approved' | 'pending' | 'rejected';
+}
+
 interface AdminModalProps {
   isOpen: boolean;
+  initialView?: 'panel' | 'profile';
   onClose: () => void;
   festival: any;
   tour: any;
@@ -91,6 +102,7 @@ const isValidGmailAddress = (rawEmail: string): boolean => {
 
 export const AdminModal: React.FC<AdminModalProps> = ({
   isOpen,
+  initialView = 'panel',
   onClose,
   festival,
   tour,
@@ -102,12 +114,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 }) => {
   const { user, isAdmin, loading, signOut } = useAuth();
 
-  const [loginRole, setLoginRole] = useState<'family' | 'admin'>('admin');
-  const [familyAccessGranted, setFamilyAccessGranted] = useState(false);
+  const [viewMode, setViewMode] = useState<'panel' | 'profile'>(initialView);
+  const [loginRole, setLoginRole] = useState<'family' | 'admin'>('family');
+  const [familyNameInput, setFamilyNameInput] = useState('');
+  const [familyStatus, setFamilyStatus] = useState<'none' | 'pending' | 'approved' | 'rejected'>('none');
 
-  const [activeTab, setActiveTab] = useState<
-    'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'
-  >('festival');
+  const [activeTab, setActiveTab] = useState<'festival' | 'tour' | 'members' | 'targets' | 'approve'>(
+    'festival'
+  );
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,6 +130,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const [toastMsg, setToastMsg] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
+
+  const [approvedFamilyList, setApprovedFamilyList] = useState<FamilyEntry[]>([]);
+  const [pendingFamilyList, setPendingFamilyList] = useState<FamilyEntry[]>([]);
+  const [newFamilyEntry, setNewFamilyEntry] = useState({ name: '', email: '' });
 
   const [festForm, setFestForm] = useState<{
     id: string;
@@ -182,22 +200,60 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const [newTarget, setNewTarget] = useState({ title: '', note: '' });
 
-  const [settingsForm, setSettingsForm] = useState({
-    about_story: settings?.about_story || '',
-    stats: settings?.stats || {
-      years_together: 8,
-      active_members: 64,
-      pujas_celebrated: 24,
-      tours_completed: 7,
-    },
-    social_links: settings?.social_links || {
-      youtube: '',
-      whatsapp: '',
-      email: '',
-      facebook: '',
-      instagram: '',
-    },
-  });
+  useEffect(() => {
+    setViewMode(initialView);
+  }, [initialView, isOpen]);
+
+  const loadFamilyLists = async () => {
+    try {
+      const [appSnap, reqSnap] = await Promise.all([
+        getDocs(collection(db, 'family_allowlist')).catch(() => null),
+        getDocs(collection(db, 'family_requests')).catch(() => null),
+      ]);
+
+      const approved = appSnap
+        ? appSnap.docs.map((d) => ({
+            id: d.id,
+            name: d.data().name || '',
+            email: (d.data().email || '').toLowerCase(),
+            status: 'approved' as const,
+          }))
+        : [];
+
+      const requests = reqSnap
+        ? reqSnap.docs.map((d) => ({
+            id: d.id,
+            name: d.data().name || '',
+            email: (d.data().email || '').toLowerCase(),
+            status: (d.data().status || 'pending') as 'pending' | 'approved' | 'rejected',
+          }))
+        : [];
+
+      setApprovedFamilyList(approved);
+      setPendingFamilyList(requests.filter((r) => r.status === 'pending'));
+
+      if (user?.email) {
+        const uEmail = user.email.toLowerCase();
+        const isApproved = approved.some((a) => a.email === uEmail);
+        const myReq = requests.find((r) => r.email === uEmail);
+        if (isApproved || myReq?.status === 'approved') {
+          setFamilyStatus('approved');
+        } else if (myReq?.status === 'rejected') {
+          setFamilyStatus('rejected');
+        } else if (myReq) {
+          setFamilyStatus('pending');
+        }
+      }
+    } catch {
+      // Ignore collection read errors until rules allow
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadFamilyLists();
+    }
+  }, [isOpen, user?.email]);
 
   useEffect(() => {
     if (festival) {
@@ -239,16 +295,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   }, [tour]);
 
   useEffect(() => {
-    if (settings) {
-      setSettingsForm((prev) => ({
-        about_story: settings.about_story ?? prev.about_story,
-        stats: settings.stats ?? prev.stats,
-        social_links: settings.social_links ?? prev.social_links,
-      }));
-    }
-  }, [settings]);
-
-  useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -265,13 +311,43 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setTimeout(() => setToastMsg(''), 4000);
   };
 
+  const submitFamilyApprovalRequest = async (gmailAddr: string, displayName?: string) => {
+    const cleanEmail = gmailAddr.trim().toLowerCase();
+    const cleanName =
+      (displayName || familyNameInput).trim() || cleanEmail.split('@')[0] || 'Family Member';
+
+    const existingApproved = approvedFamilyList.some((item) => item.email === cleanEmail);
+    if (existingApproved) {
+      setFamilyStatus('approved');
+      return;
+    }
+
+    await setDoc(
+      doc(db, 'family_requests', cleanEmail.replace(/[^a-z0-9._-]/g, '_')),
+      {
+        name: cleanName,
+        email: cleanEmail,
+        status: 'pending',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    setFamilyStatus('pending');
+    await loadFamilyLists();
+  };
+
   const handleGmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     const trimmedEmail = email.trim().toLowerCase();
 
     if (!isValidGmailAddress(trimmedEmail)) {
-      setAuthError('Only @gmail.com Google accounts are allowed.');
+      setAuthError('Only @gmail.com accounts are allowed.');
+      return;
+    }
+
+    if (loginRole === 'family' && !familyNameInput.trim()) {
+      setAuthError('Please enter your name for Family approval.');
       return;
     }
 
@@ -279,13 +355,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     try {
       await signInWithEmailAndPassword(auth, trimmedEmail, password);
       if (loginRole === 'family') {
-        localStorage.setItem('durgabari_login_mode', 'family');
-        setFamilyAccessGranted(true);
-        showToast('Signed in with Gmail for Family access!');
-        onClose();
+        await submitFamilyApprovalRequest(trimmedEmail, familyNameInput);
+        showToast('Family request sent to Admin for approval!');
       } else {
-        localStorage.setItem('durgabari_login_mode', 'admin');
         showToast('Signed in! Opening admin panel...');
+        setViewMode('panel');
         setActiveTab('festival');
       }
     } catch (err: any) {
@@ -296,30 +370,99 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   };
 
   const handleGoogleAuth = async () => {
+    if (loginRole === 'family' && !familyNameInput.trim()) {
+      setAuthError('Please enter your name before continuing with Google.');
+      return;
+    }
+
     setAuthLoading(true);
     setAuthError('');
     try {
       const result: any = await signInWithGoogle('Durga Bari');
-      const signedInEmail = result?.user?.email || '';
+      const signedInEmail = (result?.user?.email || '').toLowerCase();
       if (signedInEmail && !isValidGmailAddress(signedInEmail)) {
         await signOut();
         setAuthError('Only @gmail.com accounts are allowed.');
         return;
       }
 
-      if (loginRole === 'family') {
-        localStorage.setItem('durgabari_login_mode', 'family');
-        setFamilyAccessGranted(true);
-        showToast('Signed in with Google for Family access!');
-        onClose();
+      if (loginRole === 'family' && signedInEmail) {
+        await submitFamilyApprovalRequest(
+          signedInEmail,
+          familyNameInput || result?.user?.displayName || ''
+        );
+        showToast('Family request sent to Admin for approval!');
       } else {
-        localStorage.setItem('durgabari_login_mode', 'admin');
+        setViewMode('panel');
         setActiveTab('festival');
       }
     } catch (err: any) {
       setAuthError(err.message || 'Google sign-in failed');
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleAddApprovedFamily = async () => {
+    const cleanEmail = newFamilyEntry.email.trim().toLowerCase();
+    const cleanName = newFamilyEntry.name.trim();
+    if (!cleanName || !isValidGmailAddress(cleanEmail)) {
+      showToast('Enter a valid Name and @gmail.com address.', 'error');
+      return;
+    }
+
+    try {
+      const docKey = cleanEmail.replace(/[^a-z0-9._-]/g, '_');
+      await setDoc(
+        doc(db, 'family_allowlist', docKey),
+        {
+          name: cleanName,
+          email: cleanEmail,
+          status: 'approved',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      await deleteDoc(doc(db, 'family_requests', docKey)).catch(() => null);
+      setNewFamilyEntry({ name: '', email: '' });
+      showToast('Family member added & approved!');
+      await loadFamilyLists();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to add family member', 'error');
+    }
+  };
+
+  const handleApproveRequest = async (reqItem: FamilyEntry) => {
+    try {
+      const cleanEmail = reqItem.email.trim().toLowerCase();
+      const docKey = cleanEmail.replace(/[^a-z0-9._-]/g, '_');
+      await setDoc(
+        doc(db, 'family_allowlist', docKey),
+        {
+          name: reqItem.name || cleanEmail.split('@')[0],
+          email: cleanEmail,
+          status: 'approved',
+          approvedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      await deleteDoc(doc(db, 'family_requests', reqItem.id)).catch(() => null);
+      showToast(`${reqItem.name || cleanEmail} approved into Family!`);
+      await loadFamilyLists();
+    } catch (err: any) {
+      showToast(err.message || 'Approval failed', 'error');
+    }
+  };
+
+  const handleRejectRequest = async (reqItem: FamilyEntry) => {
+    try {
+      await deleteDoc(doc(db, 'family_requests', reqItem.id)).catch(() => null);
+      const docKey = reqItem.email.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_');
+      await deleteDoc(doc(db, 'family_allowlist', docKey)).catch(() => null);
+      showToast(`Removed ${reqItem.name || reqItem.email}`);
+      await loadFamilyLists();
+    } catch (err: any) {
+      showToast(err.message || 'Could not remove request', 'error');
     }
   };
 
@@ -488,23 +631,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  const handleSaveSettings = async () => {
-    try {
-      await setDoc(
-        doc(db, 'settings', 'site'),
-        {
-          ...settingsForm,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-      showToast('Settings saved!');
-      onRefreshData();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to save settings', 'error');
-    }
-  };
-
   const sectionBackdropClass =
     'relative overflow-hidden rounded-lg p-3.5 border border-amber-300/80 bg-[#FFFDF5]/85';
 
@@ -521,6 +647,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       />
     </>
   );
+
+  const currentRoleLabel = isAdmin
+    ? 'Admin'
+    : familyStatus === 'approved'
+    ? 'Family Member (Approved)'
+    : familyStatus === 'pending'
+    ? 'Family Member (Pending Approval)'
+    : 'Family / Member';
 
   return (
     <div
@@ -550,30 +684,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 Admin Active
               </span>
             )}
-            {!isAdmin && familyAccessGranted && user && (
-              <span className="hidden sm:inline-block px-2.5 py-0.5 bg-amber-600 text-white text-[11px] rounded-full font-sans">
-                Family Member
-              </span>
-            )}
           </div>
           <div className="flex items-center gap-2">
             {user && (
-              <button
-                onClick={async () => {
-                  setFamilyAccessGranted(false);
-                  localStorage.removeItem('durgabari_login_mode');
-                  await signOut();
-                }}
-                className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setViewMode(viewMode === 'profile' ? 'panel' : 'profile')}
+                  className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <UserCircle className="w-3.5 h-3.5" />
+                  <span>{viewMode === 'profile' ? 'Portal' : 'My Profile'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setFamilyStatus('none');
+                    await signOut();
+                  }}
+                  className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </>
             )}
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close portal"
-              className="p-1 hover:bg-white/20 rounded-full"
+              className="p-1 hover:bg-white/20 rounded-full cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -599,7 +739,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <div className={`${sectionBackdropClass} max-w-md mx-auto my-1`}>
               {renderDurgaWatermark()}
               <div className="relative z-10">
-                {/* Two Split Mode Tabs: Family & Admin */}
                 <div className="grid grid-cols-2 border-b-2 border-stone-200 mb-4">
                   <button
                     type="button"
@@ -607,7 +746,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       setLoginRole('family');
                       setAuthError('');
                     }}
-                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors ${
+                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors cursor-pointer ${
                       loginRole === 'family'
                         ? 'border-[#991B1B] text-[#991B1B]'
                         : 'border-transparent text-stone-600 hover:text-stone-900'
@@ -622,7 +761,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       setLoginRole('admin');
                       setAuthError('');
                     }}
-                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors ${
+                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors cursor-pointer ${
                       loginRole === 'admin'
                         ? 'border-[#991B1B] text-[#991B1B]'
                         : 'border-transparent text-stone-600 hover:text-stone-900'
@@ -638,7 +777,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {loginRole === 'family' ? 'Family Sign In' : 'Admin Sign In'}
                   </h3>
                   <p className="text-xs text-stone-600 font-semibold">
-                    Google or @gmail.com account only
+                    {loginRole === 'family'
+                      ? 'Login with Google or @gmail.com — goes to Admin for approval'
+                      : 'Google or @gmail.com account only'}
                   </p>
                 </div>
 
@@ -648,11 +789,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
                 )}
 
+                {loginRole === 'family' && (
+                  <div className="mb-3">
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Your Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={familyNameInput}
+                      onChange={(e) => setFamilyNameInput(e.target.value)}
+                      placeholder="Enter your name"
+                      className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-xs focus:ring-2 focus:ring-[#991B1B]"
+                    />
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleGoogleAuth}
                   disabled={authLoading}
-                  className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#991B1B] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs mb-3 flex items-center justify-center gap-2"
+                  className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#991B1B] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs mb-3 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Continue with Google</span>
                 </button>
@@ -701,7 +857,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="w-full py-2.5 bg-[#991B1B] text-white font-bold rounded shadow hover:bg-red-900 transition-colors text-xs"
+                    className="w-full py-2.5 bg-[#991B1B] text-white font-bold rounded shadow hover:bg-red-900 transition-colors text-xs cursor-pointer"
                   >
                     {authLoading
                       ? 'Signing in...'
@@ -712,32 +868,105 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </form>
               </div>
             </div>
+          ) : viewMode === 'profile' ? (
+            <div className={`${sectionBackdropClass} max-w-md mx-auto my-2`}>
+              {renderDurgaWatermark()}
+              <div className="relative z-10 space-y-4">
+                <div className="flex items-center gap-3 border-b border-amber-300 pb-3">
+                  <div className="w-12 h-12 rounded-full bg-[#B8252A] text-white flex items-center justify-center font-bold text-lg">
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-serif-title font-bold text-stone-900">
+                      My Profile
+                    </h3>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-950 border border-amber-300">
+                      {currentRoleLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="bg-white/95 p-2.5 rounded border border-amber-200">
+                    <span className="text-stone-500 font-bold block">Name</span>
+                    <span className="text-stone-900 font-bold">
+                      {familyNameInput.trim() || user.displayName || 'Durga Bari Member'}
+                    </span>
+                  </div>
+                  <div className="bg-white/95 p-2.5 rounded border border-amber-200">
+                    <span className="text-stone-500 font-bold block">Gmail</span>
+                    <span className="text-stone-900 font-bold">{user.email}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('panel')}
+                      className="px-4 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 cursor-pointer"
+                    >
+                      Open Admin Panel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setFamilyStatus('none');
+                      await signOut();
+                    }}
+                    className="px-4 py-2 bg-stone-800 text-white font-bold text-xs rounded shadow hover:bg-stone-900 ml-auto cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : !isAdmin ? (
             <div className={`${sectionBackdropClass} max-w-md mx-auto my-4 text-center`}>
               {renderDurgaWatermark()}
-              <div className="relative z-10 py-6 space-y-3">
-                <div className="w-11 h-11 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
-                  <ShieldAlert className="w-5 h-5" />
+              <div className="relative z-10 py-5 space-y-3">
+                <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-900 flex items-center justify-center mx-auto">
+                  {familyStatus === 'rejected' ? (
+                    <ShieldAlert className="w-5 h-5 text-red-700" />
+                  ) : (
+                    <Users className="w-5 h-5" />
+                  )}
                 </div>
                 <h3 className="text-lg font-serif-title font-bold text-stone-900">
-                  {familyAccessGranted ? 'Family Account Signed In' : 'Admin Access Required'}
+                  {familyStatus === 'approved'
+                    ? 'Family Member Approved'
+                    : familyStatus === 'rejected'
+                    ? 'Family Access Not Approved'
+                    : 'Waiting for Admin Approval'}
                 </h3>
                 <p className="text-xs text-stone-700 font-semibold">
                   Signed in as <span className="font-bold text-stone-900">{user.email}</span>.
-                  {familyAccessGranted
-                    ? ' You can browse Durga Bari memories, schedule, and wish wall.'
-                    : ' This Gmail account is not on the authorized Durga Bari admin list.'}
+                  {familyStatus === 'approved'
+                    ? ' You are approved as a Family Member and can post wishes.'
+                    : familyStatus === 'rejected'
+                    ? ' Your request was declined by the Admin.'
+                    : ' Your name and Gmail have been sent to the Admin for approval.'}
                 </p>
-                <button
-                  onClick={async () => {
-                    setFamilyAccessGranted(false);
-                    localStorage.removeItem('durgabari_login_mode');
-                    await signOut();
-                  }}
-                  className="px-4 py-1.5 bg-[#991B1B] text-white font-bold text-xs rounded shadow hover:bg-red-900"
-                >
-                  Sign Out & Switch Gmail Account
-                </button>
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('profile')}
+                    className="px-3.5 py-1.5 bg-amber-700 text-white font-bold text-xs rounded shadow hover:bg-amber-800 cursor-pointer"
+                  >
+                    My Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setFamilyStatus('none');
+                      await signOut();
+                    }}
+                    className="px-4 py-1.5 bg-[#991B1B] text-white font-bold text-xs rounded shadow hover:bg-red-900 cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -748,12 +977,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   { id: 'tour', label: 'Next Tour' },
                   { id: 'members', label: 'Community' },
                   { id: 'targets', label: 'Targets' },
-                  { id: 'settings', label: 'Settings & Stats' },
+                  { id: 'approve', label: 'Approve' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id as any)}
-                    className={`px-3.5 py-1.5 rounded font-bold text-xs transition-all whitespace-nowrap ${
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id as any);
+                      if (tab.id === 'approve') loadFamilyLists();
+                    }}
+                    className={`px-3.5 py-1.5 rounded font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
                       activeTab === tab.id
                         ? 'bg-[#B8252A] text-white shadow'
                         : 'bg-amber-100/90 text-stone-800 hover:bg-amber-200'
@@ -763,6 +996,133 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </button>
                 ))}
               </div>
+
+              {activeTab === 'approve' && (
+                <div className={sectionBackdropClass}>
+                  {renderDurgaWatermark()}
+                  <div className="relative z-10 space-y-4">
+                    <h3 className="font-bold text-stone-900 text-base">
+                      Family Member Approval & Gmail Allowlist
+                    </h3>
+
+                    <div className="bg-amber-50/95 p-3 rounded-lg border border-amber-300 space-y-2">
+                      <h4 className="font-bold text-xs text-amber-950 uppercase">
+                        Add Family Member (Name + Gmail)
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Family Member Name"
+                          value={newFamilyEntry.name}
+                          onChange={(e) =>
+                            setNewFamilyEntry({ ...newFamilyEntry, name: e.target.value })
+                          }
+                          className="sm:col-span-5 px-2.5 py-1.5 border rounded text-xs bg-white text-stone-900"
+                        />
+                        <input
+                          type="email"
+                          placeholder="member@gmail.com"
+                          value={newFamilyEntry.email}
+                          onChange={(e) =>
+                            setNewFamilyEntry({ ...newFamilyEntry, email: e.target.value })
+                          }
+                          className="sm:col-span-5 px-2.5 py-1.5 border rounded text-xs bg-white text-stone-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddApprovedFamily}
+                          className="sm:col-span-2 px-2.5 py-1.5 bg-[#B8252A] text-white font-bold text-xs rounded hover:bg-red-800 flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <h4 className="font-bold text-xs text-stone-900 uppercase">
+                        Pending Family Login Requests ({pendingFamilyList.length})
+                      </h4>
+                      {pendingFamilyList.length === 0 ? (
+                        <div className="p-2.5 bg-white/90 rounded border border-stone-200 text-xs text-stone-600">
+                          No pending family login requests right now.
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                          {pendingFamilyList.map((req) => (
+                            <div
+                              key={req.id}
+                              className="flex items-center justify-between p-2.5 bg-white/95 rounded border border-amber-300"
+                            >
+                              <div>
+                                <span className="font-bold text-xs text-stone-900 block">
+                                  {req.name || 'Family Member'}
+                                </span>
+                                <span className="text-[11px] text-stone-600">{req.email}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveRequest(req)}
+                                  title="Approve into Family"
+                                  aria-label={`Approve ${req.name || req.email}`}
+                                  className="p-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded cursor-pointer"
+                                >
+                                  <Check className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRejectRequest(req)}
+                                  title="Reject / Remove"
+                                  aria-label={`Reject ${req.name || req.email}`}
+                                  className="p-1.5 bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <h4 className="font-bold text-xs text-stone-900 uppercase">
+                        Approved Family Members ({approvedFamilyList.length})
+                      </h4>
+                      {approvedFamilyList.length === 0 ? (
+                        <div className="p-2.5 bg-white/90 rounded border border-stone-200 text-xs text-stone-600">
+                          No approved family accounts listed yet.
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                          {approvedFamilyList.map((fam) => (
+                            <div
+                              key={fam.id}
+                              className="flex items-center justify-between p-2 bg-white/95 rounded border border-stone-200"
+                            >
+                              <div>
+                                <span className="font-bold text-xs text-stone-900 block">
+                                  {fam.name}
+                                </span>
+                                <span className="text-[11px] text-stone-600">{fam.email}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectRequest(fam)}
+                                title="Remove Family Member"
+                                className="p-1 text-red-700 hover:text-red-900 cursor-pointer"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {activeTab === 'festival' && (
                 <div className={sectionBackdropClass}>
@@ -887,7 +1247,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         <button
                           type="button"
                           onClick={handleAddScheduleItem}
-                          className="sm:col-span-2 px-2.5 py-1.5 bg-[#B8252A] text-white font-bold text-xs rounded hover:bg-red-800 flex items-center justify-center gap-1"
+                          className="sm:col-span-2 px-2.5 py-1.5 bg-[#B8252A] text-white font-bold text-xs rounded hover:bg-red-800 flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add</span>
@@ -925,7 +1285,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveScheduleItem(idx)}
-                                className="col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1"
+                                className="col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1 cursor-pointer"
                                 title="Remove schedule item"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -946,8 +1306,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
 
                     <button
+                      type="button"
                       onClick={handleSaveFestival}
-                      className="px-5 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 transition-colors flex items-center gap-1.5"
+                      className="px-5 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-4 h-4" />
                       <span>Save Festival Details</span>
@@ -1068,7 +1429,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         <button
                           type="button"
                           onClick={handleAddStation}
-                          className="sm:col-span-2 px-2.5 py-1.5 bg-amber-800 text-white font-bold text-xs rounded hover:bg-amber-900 flex items-center justify-center gap-1"
+                          className="sm:col-span-2 px-2.5 py-1.5 bg-amber-800 text-white font-bold text-xs rounded hover:bg-amber-900 flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add</span>
@@ -1101,7 +1462,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRemoveStation(idx)}
-                              className="col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1"
+                              className="col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1 cursor-pointer"
                               title="Remove station"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1112,8 +1473,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
 
                     <button
+                      type="button"
                       onClick={handleSaveTour}
-                      className="px-5 py-2 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-1.5"
+                      className="px-5 py-2 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-4 h-4" />
                       <span>Save Tour Details</span>
@@ -1163,8 +1525,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           className="flex-1 min-w-[180px] px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
                         />
                         <button
+                          type="button"
                           onClick={handleAddMember}
-                          className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1"
+                          className="px-4 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 transition-colors flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add Member</span>
@@ -1190,8 +1553,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             </div>
                           </div>
                           <button
+                            type="button"
                             onClick={() => handleDeleteMember(mem.id)}
-                            className="text-red-700 hover:text-red-900 p-1"
+                            className="text-red-700 hover:text-red-900 p-1 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1226,8 +1590,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
                       />
                       <button
+                        type="button"
                         onClick={handleAddTarget}
-                        className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1"
+                        className="px-4 py-1.5 bg-purple-900 text-white font-bold text-xs rounded shadow hover:bg-purple-950 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add Target</span>
@@ -1253,46 +1618,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             )}
                           </div>
                           <button
+                            type="button"
                             onClick={() => handleDeleteTarget(tgt.id)}
-                            className="text-red-700 hover:text-red-900 p-1"
+                            className="text-red-700 hover:text-red-900 p-1 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       ))}
                     </div>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'settings' && (
-                <div className={sectionBackdropClass}>
-                  {renderDurgaWatermark()}
-                  <div className="relative z-10 space-y-3">
-                    <h3 className="font-bold text-stone-900 text-base">
-                      Site Settings & Statistics
-                    </h3>
-                    <div>
-                      <label className="block text-xs font-bold text-stone-800 mb-1">
-                        About Story
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={settingsForm.about_story}
-                        onChange={(e) =>
-                          setSettingsForm({ ...settingsForm, about_story: e.target.value })
-                        }
-                        className="w-full px-3 py-1.5 border rounded text-xs text-stone-900 bg-white/95"
-                      />
-                    </div>
-
-                    <button
-                      onClick={handleSaveSettings}
-                      className="px-5 py-2 bg-stone-900 text-white font-bold text-xs rounded shadow hover:bg-stone-800 transition-colors flex items-center gap-1.5"
-                    >
-                      <Save className="w-4 h-4" />
-                      <span>Save Settings</span>
-                    </button>
                   </div>
                 </div>
               )}
