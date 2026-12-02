@@ -34,7 +34,7 @@ const copy = {
   en: {
     sub: 'The faces of Durga Bari',
     count: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`,
-    defaultAbout: 'Proud member of the Durga Bari family.',
+    defaultAbout: 'Hello...',
     empty: 'No members to show yet.',
     loading: 'Loading…',
     prev: 'Previous members',
