@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Camera, Check, Clock, LogOut, Pencil, ShieldCheck, X } from 'lucide-react';
+import { Camera, Check, LogOut, Pencil, ShieldCheck, X } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { emailKey, useAuth } from '../contexts/AuthContext';
+import { ImageCropper } from './ImageCropper';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -16,8 +17,11 @@ interface ProfileData {
   nickname: string;
   bio: string;
   photoUrl: string;
-  bannerId: string;
+  bannerId: string; // colour preset, used when there is no banner image
+  bannerUrl: string; // uploaded banner image (data URL), kept in user_banners
 }
+
+type CropKind = 'avatar' | 'banner';
 
 const BANNERS: Record<string, string> = {
   sindoor: 'linear-gradient(135deg,#B8252A 0%,#F59E0B 100%)',
@@ -29,71 +33,56 @@ const BANNERS: Record<string, string> = {
 };
 
 const LIMITS = { name: 40, nickname: 20, bio: 200 };
+const BANNER_ASPECT = 3.5; // matches the banner area on the card
 
-const EMPTY: ProfileData = { name: '', nickname: '', bio: '', photoUrl: '', bannerId: 'sindoor' };
-
-/** Centre-crops to a square and shrinks, so the stored image stays small. */
-const fileToAvatar = (file: File, size = 256): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const sx = (img.width - side) / 2;
-      const sy = (img.height - side) / 2;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      URL.revokeObjectURL(url);
-      if (!ctx) {
-        reject(new Error('Canvas not supported'));
-        return;
-      }
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Could not read image'));
-    };
-    img.src = url;
-  });
+const EMPTY: ProfileData = {
+  name: '',
+  nickname: '',
+  bio: '',
+  photoUrl: '',
+  bannerId: 'sindoor',
+  bannerUrl: '',
+};
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onOpenAdminPanel }) => {
-  const { user, isAdmin, familyStatus, signOut, refreshStatus } = useAuth();
+  const { user, isAdmin, isApproved, signOut } = useAuth();
 
   const [saved, setSaved] = useState<ProfileData>(EMPTY);
   const [draft, setDraft] = useState<ProfileData>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [crop, setCrop] = useState<{ file: File; kind: CropKind } | null>(null);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen || !user?.email) return;
     let cancelled = false;
     const email = user.email;
+    const key = emailKey(email);
     setEditing(false);
+    setCrop(null);
     setMsg(null);
-    refreshStatus();
 
     (async () => {
       const fallback: ProfileData = {
+        ...EMPTY,
         name: user.displayName || email.split('@')[0],
-        nickname: '',
-        bio: '',
         photoUrl: user.photoURL || '',
-        bannerId: 'sindoor',
       };
       try {
-        const snap = await getDoc(doc(db, 'user_profiles', emailKey(email)));
-        const d = snap.exists() ? snap.data() : {};
+        const [snap, bSnap] = await Promise.all([
+          getDoc(doc(db, 'user_profiles', key)),
+          getDoc(doc(db, 'user_banners', key)).catch(() => null),
+        ]);
+        const d: Record<string, any> = snap.exists() ? snap.data() : {};
+        const b: Record<string, any> = bSnap?.exists() ? bSnap.data() : {};
         const next: ProfileData = {
           name: d.name || fallback.name,
           nickname: d.nickname || '',
           bio: d.bio || '',
           photoUrl: d.photoUrl || fallback.photoUrl,
           bannerId: d.bannerId in BANNERS ? d.bannerId : 'sindoor',
+          bannerUrl: typeof b.bannerUrl === 'string' ? b.bannerUrl : '',
         };
         if (!cancelled) {
           setSaved(next);
@@ -110,28 +99,27 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, user?.email]);
+  }, [isOpen, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || crop) return; // the cropper handles its own Escape
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, crop, onClose]);
 
-  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pickFile = (kind: CropKind) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    try {
-      const dataUrl = await fileToAvatar(file);
-      setDraft((p) => ({ ...p, photoUrl: dataUrl }));
-    } catch {
-      setMsg({ type: 'err', text: 'Could not read that image. Try a different photo.' });
+    if (!file.type.startsWith('image/')) {
+      setMsg({ type: 'err', text: 'Please choose an image file.' });
+      return;
     }
+    setMsg(null);
+    setCrop({ file, kind });
   };
 
   const save = async () => {
@@ -144,17 +132,34 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
     setSaving(true);
     setMsg(null);
     try {
+      const key = emailKey(user.email);
+      const email = user.email.trim().toLowerCase();
       const next: ProfileData = {
         ...draft,
         name,
         nickname: draft.nickname.trim(),
         bio: draft.bio.trim(),
       };
-      await setDoc(
-        doc(db, 'user_profiles', emailKey(user.email)),
-        { ...next, email: user.email.trim().toLowerCase(), updatedAt: serverTimestamp() },
-        { merge: true }
-      );
+      await Promise.all([
+        setDoc(
+          doc(db, 'user_profiles', key),
+          {
+            name: next.name,
+            nickname: next.nickname,
+            bio: next.bio,
+            photoUrl: next.photoUrl,
+            bannerId: next.bannerId,
+            email,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ),
+        setDoc(
+          doc(db, 'user_banners', key),
+          { bannerUrl: next.bannerUrl, email, updatedAt: serverTimestamp() },
+          { merge: true }
+        ),
+      ]);
       setSaved(next);
       setDraft(next);
       setEditing(false);
@@ -173,28 +178,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
   };
 
   const shown = editing ? draft : saved;
-
-  const role = isAdmin
-    ? { label: 'Admin', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300', Icon: ShieldCheck }
-    : familyStatus === 'approved'
-    ? { label: 'Family member', cls: 'bg-amber-100 text-amber-950 border-amber-300', Icon: Check }
-    : familyStatus === 'rejected'
-    ? { label: 'Not approved', cls: 'bg-red-100 text-red-900 border-red-300', Icon: X }
-    : { label: 'Waiting for approval', cls: 'bg-stone-100 text-stone-800 border-stone-300', Icon: Clock };
-
-  const memberSince = user?.metadata?.creationTime
-    ? new Date(user.metadata.creationTime).toLocaleDateString(undefined, {
-        month: 'long',
-        year: 'numeric',
-      })
-    : '';
+  const roleLabel = isAdmin ? 'Admin' : 'Family member';
+  const RoleIcon = isAdmin ? ShieldCheck : Check;
+  const roleCls = isAdmin
+    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+    : 'bg-amber-100 text-amber-950 border-amber-300';
 
   const inputCls =
     'w-full px-3 py-2 rounded-lg bg-white border border-amber-300 focus:border-[#B8252A] focus:outline-none text-stone-900 text-sm';
 
   return (
+    <>
     <AnimatePresence>
-      {isOpen && user && (
+      {isOpen && user && isApproved && (
         <motion.div
           key="profile-backdrop"
           initial={{ opacity: 0 }}
@@ -214,7 +210,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             className="relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#FFFDF5] shadow-2xl"
           >
-            <div className="h-28 relative" style={{ background: BANNERS[shown.bannerId] }}>
+            {/* Banner */}
+            <div className="h-32 relative" style={{ background: BANNERS[shown.bannerId] }}>
+              {shown.bannerUrl && (
+                <img src={shown.bannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -245,7 +245,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
                       title="Change photo"
                     >
                       <Camera className="w-4 h-4" />
-                      <input type="file" accept="image/*" onChange={pickPhoto} className="hidden" />
+                      <input type="file" accept="image/*" onChange={pickFile('avatar')} className="hidden" />
                     </label>
                   )}
                 </div>
@@ -279,17 +279,36 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
               {editing ? (
                 <div className="mt-4 space-y-3.5">
                   <div>
-                    <span className="block text-xs font-bold text-stone-700 mb-1.5">Banner colour</span>
-                    <div className="flex flex-wrap gap-2">
+                    <span className="block text-xs font-bold text-stone-700 mb-1.5">Banner</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-amber-300 text-xs font-bold text-stone-900 hover:bg-amber-50 cursor-pointer">
+                        <Camera className="w-3.5 h-3.5 text-[#B8252A]" />
+                        {draft.bannerUrl ? 'Change image' : 'Upload image'}
+                        <input type="file" accept="image/*" onChange={pickFile('banner')} className="hidden" />
+                      </label>
+                      {draft.bannerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setDraft((p) => ({ ...p, bannerUrl: '' }))}
+                          className="px-3 py-2 rounded-lg bg-stone-200 hover:bg-stone-300 text-xs font-bold text-stone-900 cursor-pointer"
+                        >
+                          Remove image
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-stone-500">or a colour:</span>
                       {Object.entries(BANNERS).map(([id, bg]) => (
                         <button
                           key={id}
                           type="button"
-                          aria-label={`Banner ${id}`}
-                          onClick={() => setDraft((p) => ({ ...p, bannerId: id }))}
+                          aria-label={`Banner colour ${id}`}
+                          onClick={() => setDraft((p) => ({ ...p, bannerId: id, bannerUrl: '' }))}
                           style={{ background: bg }}
-                          className={`w-9 h-9 rounded-full cursor-pointer ${
-                            draft.bannerId === id ? 'ring-2 ring-offset-2 ring-[#B8252A]' : ''
+                          className={`w-8 h-8 rounded-full cursor-pointer ${
+                            !draft.bannerUrl && draft.bannerId === id
+                              ? 'ring-2 ring-offset-2 ring-[#B8252A]'
+                              : ''
                           }`}
                         />
                       ))}
@@ -361,22 +380,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
                     {saved.name}
                   </h2>
                   {saved.nickname && (
-                    <p className="text-sm font-semibold text-stone-600">aka {saved.nickname}</p>
+                    <span className="inline-block mt-1.5 px-3 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+                      “{saved.nickname}”
+                    </span>
                   )}
 
-                  <span
-                    className={`inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full border text-xs font-bold ${role.cls}`}
-                  >
-                    <role.Icon className="w-3.5 h-3.5" />
-                    {role.label}
-                  </span>
+                  <div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full border text-xs font-bold ${roleCls}`}
+                    >
+                      <RoleIcon className="w-3.5 h-3.5" />
+                      {roleLabel}
+                    </span>
+                  </div>
 
                   <div className="mt-4 rounded-xl bg-white border border-amber-200 p-3.5">
                     <h3 className="text-xs font-bold text-stone-500 mb-1">About me</h3>
                     {saved.bio ? (
-                      <p className="text-sm text-stone-900 whitespace-pre-wrap break-words">
-                        {saved.bio}
-                      </p>
+                      <p className="text-sm text-stone-900 whitespace-pre-wrap break-words">{saved.bio}</p>
                     ) : (
                       <p className="text-sm text-stone-500 italic">
                         No bio yet. Tap “Edit profile” to add one.
@@ -384,18 +405,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
                     )}
                   </div>
 
-                  <dl className="mt-3 rounded-xl bg-white border border-amber-200 p-3.5 text-sm space-y-2">
-                    <div>
-                      <dt className="text-xs font-bold text-stone-500">Gmail</dt>
-                      <dd className="font-semibold text-stone-900 break-all">{user.email}</dd>
-                    </div>
-                    {memberSince && (
-                      <div>
-                        <dt className="text-xs font-bold text-stone-500">Joined</dt>
-                        <dd className="font-semibold text-stone-900">{memberSince}</dd>
-                      </div>
-                    )}
-                  </dl>
+                  <div className="mt-3 rounded-xl bg-white border border-amber-200 p-3.5 text-sm">
+                    <div className="text-xs font-bold text-stone-500">Gmail</div>
+                    <div className="font-semibold text-stone-900 break-all">{user.email}</div>
+                  </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     {isAdmin && onOpenAdminPanel && (
@@ -423,8 +436,27 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
               )}
             </div>
           </motion.div>
+
         </motion.div>
       )}
     </AnimatePresence>
+      {isOpen && user && isApproved && crop && (
+          <ImageCropper
+            file={crop.file}
+            aspect={crop.kind === 'avatar' ? 1 : BANNER_ASPECT}
+            round={crop.kind === 'avatar'}
+            outWidth={crop.kind === 'avatar' ? 256 : 840}
+            outHeight={crop.kind === 'avatar' ? 256 : 240}
+            quality={crop.kind === 'avatar' ? 0.85 : 0.8}
+            title={crop.kind === 'avatar' ? 'Crop profile photo' : 'Crop banner'}
+            onCancel={() => setCrop(null)}
+            onDone={(url) => {
+              const kind = crop.kind;
+              setDraft((p) => (kind === 'avatar' ? { ...p, photoUrl: url } : { ...p, bannerUrl: url }));
+              setCrop(null);
+            }}
+          />
+        )}
+    </>
   );
 };
