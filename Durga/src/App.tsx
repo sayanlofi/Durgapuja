@@ -26,6 +26,7 @@ import { TargetsSection } from './components/TargetsSection';
 import { AboutSection } from './components/AboutSection';
 import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
+import { ProfileModal } from './components/ProfileModal';
 import { Footer } from './components/Footer';
 
 handleGoogleRedirect();
@@ -34,7 +35,7 @@ function MainApp() {
   const { user, isAdmin } = useAuth();
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [portalView, setPortalView] = useState<'panel' | 'profile'>('panel');
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   const [festival, setFestival] = useState<any>(null);
   const [tour, setTour] = useState<any>(null);
@@ -94,10 +95,25 @@ function MainApp() {
     loadAllData();
   }, [loadAllData]);
 
+  // Login and the admin panel live in AdminModal
+  const openPanel = () => {
+    setIsProfileOpen(false);
+    setIsAdminOpen(true);
+  };
+
+  // Profile card: signed-in people see it, everyone else gets the login screen
+  const openProfile = () => {
+    if (!user) {
+      openPanel();
+      return;
+    }
+    setIsAdminOpen(false);
+    setIsProfileOpen(true);
+  };
+
   const handlePostWish = async (name: string, message: string, color: string) => {
     if (!user) {
-      setPortalView('panel');
-      setIsAdminOpen(true);
+      openPanel();
       throw new Error('Please sign in with Google or Gmail first to post a wish.');
     }
     const docRef = await addDoc(collection(db, 'wishes'), {
@@ -118,11 +134,11 @@ function MainApp() {
   };
 
   const handleToggleTargetDone = async (target: any) => {
-    if (!user && !isAdmin) {
-      setPortalView('panel');
-      setIsAdminOpen(true);
+    if (!user) {
+      openPanel();
       return;
     }
+    if (!isAdmin) return; // only the admin can tick targets off
     const updatedDone = !target.done;
     const doneDate = updatedDone ? new Date().toISOString().split('T')[0] : '';
     await updateDoc(doc(db, 'targets', String(target.id)), {
@@ -136,16 +152,6 @@ function MainApp() {
           : t
       )
     );
-  };
-
-  const openPanel = () => {
-    setPortalView('panel');
-    setIsAdminOpen(true);
-  };
-
-  const openProfile = () => {
-    setPortalView('profile');
-    setIsAdminOpen(true);
   };
 
   return (
@@ -187,12 +193,7 @@ function MainApp() {
         onEdit={openPanel}
       />
 
-      <CommunitySection
-        members={members}
-        lang={lang}
-        isAdmin={isAdmin}
-        onEdit={openPanel}
-      />
+      <CommunitySection lang={lang} onRequestLogin={openPanel} />
 
       <TargetsSection
         targets={targets}
@@ -237,8 +238,9 @@ function MainApp() {
 
       <AdminModal
         isOpen={isAdminOpen}
-        initialView={portalView}
+        initialView="panel"
         onClose={() => setIsAdminOpen(false)}
+        onOpenProfile={openProfile}
         festival={festival}
         tour={tour}
         albums={albums}
@@ -246,6 +248,12 @@ function MainApp() {
         targets={targets}
         settings={settings}
         onRefreshData={loadAllData}
+      />
+
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        onOpenAdminPanel={openPanel}
       />
     </div>
   );
