@@ -14,7 +14,7 @@ export const Footer: React.FC<FooterProps> = ({ lang }) => {
           DURGA BARI
         </h3>
         <p className="text-lg font-serif-title font-semibold text-red-300 mb-6">
-          দুর্গা বাড়ি • একতা পরিবার, চার-টি উৎসব
+          দুর্গা বাড়ি • একটি পাড়া - একটি পরিবার
         </p>
 
         <p className="font-handwriting text-2xl text-stone-300 flex items-center justify-center gap-1.5 mb-4">
