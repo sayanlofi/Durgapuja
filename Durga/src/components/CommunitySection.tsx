@@ -26,7 +26,7 @@ const copy = {
     sub: 'দুর্গা বাড়ির প্রিয় মুখগুলি',
     count: (n: number) => `${n.toLocaleString('bn-IN')} জন সদস্য`,
     defaultAbout: 'দুর্গা বাড়ি পরিবারের গর্বিত সদস্য।',
-    empty: 'এখনো কোনো সদস্য নেই।',
+    empty: 'Hello...',
     loading: 'লোড হচ্ছে…',
     prev: 'আগের সদস্যরা',
     next: 'পরের সদস্যরা',
@@ -60,12 +60,12 @@ const Avatar: React.FC<{ src: string; name: string }> = ({ src, name }) =>
     <img
       src={src}
       alt={name}
-      className="w-24 h-24 rounded-full object-cover bg-white ring-4 ring-[#B8252A]/90 ring-offset-4 ring-offset-[#FFFDF5]"
+      className="w-14 h-14 rounded-full object-cover bg-white ring-2 ring-[#B8252A]/90 ring-offset-2 ring-offset-[#FFFDF5]"
     />
   ) : (
     <div
       aria-hidden="true"
-      className="w-24 h-24 rounded-full bg-[#B8252A] text-white text-3xl font-bold flex items-center justify-center ring-4 ring-[#B8252A]/90 ring-offset-4 ring-offset-[#FFFDF5]"
+      className="w-14 h-14 rounded-full bg-[#B8252A] text-white text-xl font-bold flex items-center justify-center ring-2 ring-[#B8252A]/90 ring-offset-2 ring-offset-[#FFFDF5]"
     >
       {(name || '?').trim()[0]?.toUpperCase() || '?'}
     </div>
@@ -88,7 +88,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
     const unsub = onSnapshot(
       collection(db, 'family_allowlist'),
       (snap) => {
-        setAllow(snap.docs.map((d) => d.data()));
+        setAllow(snap.docs.map((d) => ({ ...d.data(), _id: d.id })));
         setReady(true);
       },
       () => setReady(true)
@@ -104,6 +104,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
         snap.docs.forEach((d) => {
           const p = d.data();
           const em = String(p.email || '').trim().toLowerCase();
+          map[d.id] = p;
           if (em) map[em] = p;
         });
         setProfiles(map);
@@ -117,7 +118,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
     return allow
       .map((a) => {
         const em = String(a.email || '').trim().toLowerCase();
-        const p = profiles[em] || {};
+        const p = profiles[a._id] || profiles[em] || {};
         return {
           id: em,
           name: String(p.name || a.name || em.split('@')[0] || '').trim(),
@@ -160,7 +161,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
   return (
     <section
       id="community"
-      className="py-20 relative overflow-hidden text-white"
+      className="py-12 relative overflow-hidden text-white"
       style={{
         background:
           'radial-gradient(ellipse at 50% 0%, rgba(245,158,11,0.20), transparent 60%), linear-gradient(180deg,#1b0f26 0%,#2a0e1a 100%)',
@@ -176,16 +177,16 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
       />
 
       <div className="max-w-6xl mx-auto px-4 relative z-10">
-        <div className="text-center mb-12">
+        <div className="text-center mb-8">
           <div className="washi-tape px-4 py-1 text-xs font-bold text-amber-900 inline-block mb-3">
             ✦ DURGA BARI PORIBAR ✦
           </div>
-          <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-amber-300">
+          <h2 className="text-3xl md:text-4xl font-serif-title font-bold text-amber-300">
             {t.community}
           </h2>
-          <p className="mt-3 text-amber-100/80 font-semibold">{c.sub}</p>
+          <p className="mt-2 text-sm text-amber-100/80 font-semibold">{c.sub}</p>
           {members.length > 0 && (
-            <p className="mt-1 text-xs tracking-widest uppercase text-amber-200/60">
+            <p className="mt-1 text-[11px] tracking-widest uppercase text-amber-200/60">
               {c.count(members.length)}
             </p>
           )}
@@ -217,7 +218,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
                   if (info.offset.x < -60) go(1);
                   else if (info.offset.x > 60) go(-1);
                 }}
-                className="flex flex-col md:flex-row md:justify-center gap-10 md:gap-6 pt-4"
+                className="flex flex-col md:flex-row md:justify-center gap-8 md:gap-4 pt-3"
               >
                 {visible.map((m, k) => (
                   <motion.article
@@ -226,15 +227,15 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
                     animate={{ opacity: 1, y: 0, rotate: perPage === 1 ? 0 : TILTS[k % 3] }}
                     whileHover={{ rotate: 0, y: -8 }}
                     transition={{ delay: k * 0.12, type: 'spring', stiffness: 140, damping: 18 }}
-                    className="relative w-full max-w-sm mx-auto md:mx-0 md:flex-1 md:max-w-[22rem] bg-[#FFFDF5] rounded-sm border-b-4 border-[#B8252A] px-6 pt-10 pb-8 text-center shadow-[0_20px_44px_-14px_rgba(0,0,0,0.7)]"
+                    className="relative w-full max-w-[16rem] mx-auto md:mx-0 md:flex-1 md:max-w-[15rem] bg-[#FFFDF5] rounded-sm border-b-[3px] border-[#B8252A] px-4 pt-7 pb-5 text-center shadow-[0_14px_30px_-12px_rgba(0,0,0,0.7)]"
                   >
                     <span
                       aria-hidden="true"
-                      className={`${k % 2 === 0 ? 'washi-tape' : 'washi-tape-alt'} absolute -top-3 left-1/2 -ml-12 w-24 h-6`}
+                      className={`${k % 2 === 0 ? 'washi-tape' : 'washi-tape-alt'} absolute -top-2 left-1/2 -ml-8 w-16 h-4`}
                     />
                     <span
                       aria-hidden="true"
-                      className="absolute top-4 right-5 text-6xl leading-none font-serif-title text-[#B8252A]/10 select-none"
+                      className="absolute top-2 right-3 text-4xl leading-none font-serif-title text-[#B8252A]/10 select-none"
                     >
                       ”
                     </span>
@@ -243,18 +244,18 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
                       <Avatar src={m.photoUrl} name={m.name} />
                     </div>
 
-                    <h3 className="mt-5 text-xl font-serif-title font-bold text-stone-900 break-words">
+                    <h3 className="mt-3 text-base font-serif-title font-bold text-stone-900 break-words">
                       {m.name}
                     </h3>
                     {m.nickname && (
-                      <span className="inline-block mt-1.5 px-3 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
                         “{m.nickname}”
                       </span>
                     )}
 
-                    <div className="mx-auto my-4 h-px w-16 bg-gradient-to-r from-transparent via-[#B8252A]/60 to-transparent" />
+                    <div className="mx-auto my-3 h-px w-10 bg-gradient-to-r from-transparent via-[#B8252A]/60 to-transparent" />
 
-                    <p className="text-sm leading-relaxed text-stone-700 italic line-clamp-4 min-h-[5rem]">
+                    <p className="text-xs leading-relaxed text-stone-700 italic line-clamp-3 min-h-[3rem]">
                       {m.about || c.defaultAbout}
                     </p>
                   </motion.article>
@@ -263,14 +264,14 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
             </AnimatePresence>
 
             {pages.length > 1 && (
-              <div className="mt-10 flex items-center justify-center gap-4">
+              <div className="mt-7 flex items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => go(-1)}
                   aria-label={c.prev}
-                  className="p-2 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -281,8 +282,8 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
                       onClick={() => setPage(i)}
                       aria-label={`${i + 1} / ${pages.length}`}
                       aria-current={i === current ? 'true' : undefined}
-                      className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
-                        i === current ? 'w-7 bg-amber-300' : 'w-2.5 bg-white/30 hover:bg-white/50'
+                      className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                        i === current ? 'w-5 bg-amber-300' : 'w-2 bg-white/30 hover:bg-white/50'
                       }`}
                     />
                   ))}
@@ -292,9 +293,9 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
                   type="button"
                   onClick={() => go(1)}
                   aria-label={c.next}
-                  className="p-2 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             )}
