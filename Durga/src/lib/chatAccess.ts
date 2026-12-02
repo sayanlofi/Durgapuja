@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { useAuth, emailKey } from '../contexts/AuthContext';
@@ -15,10 +15,23 @@ export function useChatAccess() {
   useEffect(() => {
     let active = true;
     const run = async () => {
-      if (!user) { if (active) { setAllowed(false); setLoading(false); } return; }
-      if (isAdmin) { if (active) { setAllowed(true); setLoading(false); } return; }
+      // no user OR no email on the user -> not allowed
+      if (!user || !user.email) {
+        if (active) { setAllowed(false); setLoading(false); }
+        return;
+      }
+
+      // admins are always allowed
+      if (isAdmin) {
+        if (active) { setAllowed(true); setLoading(false); }
+        return;
+      }
+
+      // narrow the email to a plain string so emailKey() is happy
+      const email: string = user.email;
+
       try {
-        const snap = await getDoc(doc(db, 'family_allowlist', emailKey(user.email)));
+        const snap = await getDoc(doc(db, 'family_allowlist', emailKey(email)));
         if (active) setAllowed(snap.exists());
       } catch {
         if (active) setAllowed(false);
