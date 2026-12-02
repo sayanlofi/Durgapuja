@@ -28,13 +28,13 @@ import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
 import { Footer } from './components/Footer';
 
-// Call handleGoogleRedirect synchronously on startup
 handleGoogleRedirect();
 
 function MainApp() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [portalView, setPortalView] = useState<'panel' | 'profile'>('panel');
 
   const [festival, setFestival] = useState<any>(null);
   const [tour, setTour] = useState<any>(null);
@@ -95,22 +95,34 @@ function MainApp() {
   }, [loadAllData]);
 
   const handlePostWish = async (name: string, message: string, color: string) => {
+    if (!user) {
+      setPortalView('panel');
+      setIsAdminOpen(true);
+      throw new Error('Please sign in with Google or Gmail first to post a wish.');
+    }
     const docRef = await addDoc(collection(db, 'wishes'), {
       name,
       message,
       color,
+      authorEmail: user.email || '',
       createdAt: serverTimestamp(),
     });
-    const newWish = { id: docRef.id, name, message, color };
+    const newWish = { id: docRef.id, name, message, color, authorEmail: user.email || '' };
     setWishes((prev) => [newWish, ...prev]);
   };
 
   const handleDeleteWish = async (id: string | number) => {
+    if (!isAdmin) return;
     await deleteDoc(doc(db, 'wishes', String(id)));
     setWishes((prev) => prev.filter((w) => String(w.id) !== String(id)));
   };
 
   const handleToggleTargetDone = async (target: any) => {
+    if (!user && !isAdmin) {
+      setPortalView('panel');
+      setIsAdminOpen(true);
+      return;
+    }
     const updatedDone = !target.done;
     const doneDate = updatedDone ? new Date().toISOString().split('T')[0] : '';
     await updateDoc(doc(db, 'targets', String(target.id)), {
@@ -126,6 +138,16 @@ function MainApp() {
     );
   };
 
+  const openPanel = () => {
+    setPortalView('panel');
+    setIsAdminOpen(true);
+  };
+
+  const openProfile = () => {
+    setPortalView('profile');
+    setIsAdminOpen(true);
+  };
+
   return (
     <div className="min-h-screen paper-texture text-[#2C1810]">
       <IntroSequence lang={lang} />
@@ -133,7 +155,8 @@ function MainApp() {
       <Navbar
         lang={lang}
         onToggleLang={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenAdmin={openPanel}
+        onOpenProfile={openProfile}
       />
 
       <AudioControl lang={lang} />
@@ -147,35 +170,35 @@ function MainApp() {
         festival={festival}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
       />
 
       <TourSection
         tour={tour}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
       />
 
       <MemoriesSection
         albums={albums}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
       />
 
       <CommunitySection
         members={members}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
       />
 
       <TargetsSection
         targets={targets}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
         onToggleDone={handleToggleTargetDone}
       />
 
@@ -183,21 +206,38 @@ function MainApp() {
         settings={settings}
         lang={lang}
         isAdmin={isAdmin}
-        onEdit={() => setIsAdminOpen(true)}
+        onEdit={openPanel}
       />
 
-      <WishWallSection
-        wishes={wishes}
-        lang={lang}
-        isAdmin={isAdmin}
-        onSubmitWish={handlePostWish}
-        onDeleteWish={handleDeleteWish}
-      />
+      <div className="relative">
+        <WishWallSection
+          wishes={wishes}
+          lang={lang}
+          isAdmin={isAdmin}
+          onSubmitWish={handlePostWish}
+          onDeleteWish={handleDeleteWish}
+        />
+        {!user && (
+          <div className="max-w-5xl mx-auto px-4 pb-6 -mt-2 flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs">
+            <span className="font-semibold text-stone-800">
+              Viewing only — sign in with Google or Gmail to write wishes or update items.
+            </span>
+            <button
+              type="button"
+              onClick={openPanel}
+              className="px-3 py-1.5 bg-[#991B1B] text-white font-bold rounded hover:bg-red-900 cursor-pointer"
+            >
+              Login to Write
+            </button>
+          </div>
+        )}
+      </div>
 
       <Footer lang={lang} />
 
       <AdminModal
         isOpen={isAdminOpen}
+        initialView={portalView}
         onClose={() => setIsAdminOpen(false)}
         festival={festival}
         tour={tour}
