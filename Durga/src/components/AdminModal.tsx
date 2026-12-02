@@ -24,6 +24,7 @@ import {
   Mail,
   Check,
   UserCircle,
+  Camera,
 } from 'lucide-react';
 
 interface RoutePointInput {
@@ -42,7 +43,9 @@ interface ScheduleItemInput {
 interface FamilyEntry {
   id: string;
   name: string;
+  nickname?: string;
   email: string;
+  photoUrl?: string;
   status?: 'approved' | 'pending' | 'rejected';
 }
 
@@ -100,6 +103,38 @@ const isValidGmailAddress = (rawEmail: string): boolean => {
   return /^[a-z0-9._%+-]+@gmail\.com$/.test(normalized);
 };
 
+const formatDisplayName = (fullName: string, nickname?: string): string => {
+  const cleanName = fullName.trim() || 'Durga Bari Member';
+  const cleanNick = (nickname || '').trim();
+  return cleanNick ? `${cleanName} ( ${cleanNick} )` : cleanName;
+};
+
+const readImageAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSize = 240;
+        const ratio = Math.min(maxSize / img.width, maxSize / img.height, 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * ratio));
+        canvas.height = Math.max(1, Math.round(img.height * ratio));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
 export const AdminModal: React.FC<AdminModalProps> = ({
   isOpen,
   initialView = 'panel',
@@ -118,6 +153,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [loginRole, setLoginRole] = useState<'family' | 'admin'>('family');
   const [familyNameInput, setFamilyNameInput] = useState('');
   const [familyStatus, setFamilyStatus] = useState<'none' | 'pending' | 'approved' | 'rejected'>('none');
+
+  const [profileName, setProfileName] = useState('');
+  const [profileNickname, setProfileNickname] = useState('');
+  const [profilePhoto, setProfilePhoto] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'festival' | 'tour' | 'members' | 'targets' | 'approve'>(
     'festival'
@@ -204,18 +244,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setViewMode(initialView);
   }, [initialView, isOpen]);
 
+  useEffect(() => {
+    if (!user) return;
+    const baseName = familyNameInput.trim() || user.displayName || (user.email || '').split('@')[0] || '';
+    setProfileName((prev) => prev || baseName);
+    setProfilePhoto((prev) => prev || user.photoURL || '');
+  }, [user, familyNameInput]);
+
   const loadFamilyLists = async () => {
     try {
-      const [appSnap, reqSnap] = await Promise.all([
+      const [appSnap, reqSnap, profSnap] = await Promise.all([
         getDocs(collection(db, 'family_allowlist')).catch(() => null),
         getDocs(collection(db, 'family_requests')).catch(() => null),
+        getDocs(collection(db, 'user_profiles')).catch(() => null),
       ]);
 
       const approved = appSnap
         ? appSnap.docs.map((d) => ({
             id: d.id,
             name: d.data().name || '',
+            nickname: d.data().nickname || '',
             email: (d.data().email || '').toLowerCase(),
+            photoUrl: d.data().photoUrl || '',
             status: 'approved' as const,
           }))
         : [];
@@ -224,7 +274,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         ? reqSnap.docs.map((d) => ({
             id: d.id,
             name: d.data().name || '',
+            nickname: d.data().nickname || '',
             email: (d.data().email || '').toLowerCase(),
+            photoUrl: d.data().photoUrl || '',
             status: (d.data().status || 'pending') as 'pending' | 'approved' | 'rejected',
           }))
         : [];
@@ -233,19 +285,55 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setPendingFamilyList(requests.filter((r) => r.status === 'pending'));
 
       if (user?.email) {
-        const uEmail = user.email.toLowerCase();
+        const uEmail = user.email.trim().toLowerCase();
         const isApproved = approved.some((a) => a.email === uEmail);
         const myReq = requests.find((r) => r.email === uEmail);
+
         if (isApproved || myReq?.status === 'approved') {
           setFamilyStatus('approved');
         } else if (myReq?.status === 'rejected') {
           setFamilyStatus('rejected');
-        } else if (myReq) {
+        } else if (!isAdmin) {
+          const docKey = uEmail.replace(/[^a-z0-9._-]/g, '_');
+          const inferredName =
+            myReq?.name ||
+            familyNameInput.trim() ||
+            user.displayName ||
+            uEmail.split('@')[0] ||
+            'Family Member';
+
+          await setDoc(
+            doc(db, 'family_requests', docKey),
+            {
+              name: inferredName,
+              email: uEmail,
+              status: 'pending',
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch(() => null);
+
           setFamilyStatus('pending');
+          setPendingFamilyList((prev) => {
+            if (prev.some((item) => item.email === uEmail)) return prev;
+            return [...prev, { id: docKey, name: inferredName, email: uEmail, status: 'pending' }];
+          });
+        }
+
+        if (profSnap) {
+          const myProf = profSnap.docs.find(
+            (d) => (d.data().email || '').trim().toLowerCase() === uEmail
+          );
+          if (myProf) {
+            const pData = myProf.data();
+            if (pData.name) setProfileName(pData.name);
+            if (pData.nickname !== undefined) setProfileNickname(pData.nickname);
+            if (pData.photoUrl) setProfilePhoto(pData.photoUrl);
+          }
         }
       }
     } catch {
-      // Ignore collection read errors until rules allow
+      // Ignore collection read errors until Firestore rules allow
     }
   };
 
@@ -253,7 +341,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     if (isOpen) {
       loadFamilyLists();
     }
-  }, [isOpen, user?.email]);
+  }, [isOpen, user?.email, isAdmin]);
 
   useEffect(() => {
     if (festival) {
@@ -315,6 +403,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     const cleanEmail = gmailAddr.trim().toLowerCase();
     const cleanName =
       (displayName || familyNameInput).trim() || cleanEmail.split('@')[0] || 'Family Member';
+    const docKey = cleanEmail.replace(/[^a-z0-9._-]/g, '_');
 
     const existingApproved = approvedFamilyList.some((item) => item.email === cleanEmail);
     if (existingApproved) {
@@ -323,7 +412,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
 
     await setDoc(
-      doc(db, 'family_requests', cleanEmail.replace(/[^a-z0-9._-]/g, '_')),
+      doc(db, 'family_requests', docKey),
       {
         name: cleanName,
         email: cleanEmail,
@@ -355,6 +444,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     try {
       await signInWithEmailAndPassword(auth, trimmedEmail, password);
       if (loginRole === 'family') {
+        setProfileName(familyNameInput.trim());
         await submitFamilyApprovalRequest(trimmedEmail, familyNameInput);
         showToast('Family request sent to Admin for approval!');
       } else {
@@ -387,10 +477,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       }
 
       if (loginRole === 'family' && signedInEmail) {
-        await submitFamilyApprovalRequest(
-          signedInEmail,
-          familyNameInput || result?.user?.displayName || ''
-        );
+        const chosenName = familyNameInput.trim() || result?.user?.displayName || '';
+        setProfileName(chosenName);
+        if (result?.user?.photoURL) setProfilePhoto(result.user.photoURL);
+        await submitFamilyApprovalRequest(signedInEmail, chosenName);
         showToast('Family request sent to Admin for approval!');
       } else {
         setViewMode('panel');
@@ -400,6 +490,48 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setAuthError(err.message || 'Google sign-in failed');
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleProfilePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressedDataUrl = await readImageAsDataUrl(file);
+      setProfilePhoto(compressedDataUrl);
+    } catch {
+      showToast('Could not read selected image', 'error');
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    if (!user?.email) return;
+    setSavingProfile(true);
+    try {
+      const cleanEmail = user.email.trim().toLowerCase();
+      const docKey = cleanEmail.replace(/[^a-z0-9._-]/g, '_');
+      const cleanName = profileName.trim() || user.displayName || cleanEmail.split('@')[0];
+      const cleanNickname = profileNickname.trim();
+
+      await setDoc(
+        doc(db, 'user_profiles', docKey),
+        {
+          name: cleanName,
+          nickname: cleanNickname,
+          photoUrl: profilePhoto,
+          email: cleanEmail,
+          role: isAdmin ? 'admin' : 'family',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      showToast('Profile saved!');
+      await loadFamilyLists();
+    } catch (err: any) {
+      showToast(err.message || 'Could not save profile', 'error');
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -440,14 +572,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         doc(db, 'family_allowlist', docKey),
         {
           name: reqItem.name || cleanEmail.split('@')[0],
+          nickname: reqItem.nickname || '',
           email: cleanEmail,
+          photoUrl: reqItem.photoUrl || '',
           status: 'approved',
           approvedAt: serverTimestamp(),
         },
         { merge: true }
       );
       await deleteDoc(doc(db, 'family_requests', reqItem.id)).catch(() => null);
-      showToast(`${reqItem.name || cleanEmail} approved into Family!`);
+      showToast(`${formatDisplayName(reqItem.name || cleanEmail, reqItem.nickname)} approved into Family!`);
       await loadFamilyLists();
     } catch (err: any) {
       showToast(err.message || 'Approval failed', 'error');
@@ -459,7 +593,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       await deleteDoc(doc(db, 'family_requests', reqItem.id)).catch(() => null);
       const docKey = reqItem.email.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_');
       await deleteDoc(doc(db, 'family_allowlist', docKey)).catch(() => null);
-      showToast(`Removed ${reqItem.name || reqItem.email}`);
+      showToast(`Removed ${formatDisplayName(reqItem.name || reqItem.email, reqItem.nickname)}`);
       await loadFamilyLists();
     } catch (err: any) {
       showToast(err.message || 'Could not remove request', 'error');
@@ -654,7 +788,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     ? 'Family Member (Approved)'
     : familyStatus === 'pending'
     ? 'Family Member (Pending Approval)'
-    : 'Family / Member';
+    : 'Family Member';
+
+  const formattedProfileName = formatDisplayName(
+    profileName || familyNameInput.trim() || user?.displayName || 'Durga Bari Member',
+    profileNickname
+  );
 
   return (
     <div
@@ -700,6 +839,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   type="button"
                   onClick={async () => {
                     setFamilyStatus('none');
+                    setProfileName('');
+                    setProfileNickname('');
+                    setProfilePhoto('');
                     await signOut();
                   }}
                   className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
@@ -869,42 +1011,91 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </div>
             </div>
           ) : viewMode === 'profile' ? (
-            <div className={`${sectionBackdropClass} max-w-md mx-auto my-2`}>
+            <div className={`${sectionBackdropClass} max-w-md mx-auto my-1`}>
               {renderDurgaWatermark()}
-              <div className="relative z-10 space-y-4">
+              <div className="relative z-10 space-y-3.5">
                 <div className="flex items-center gap-3 border-b border-amber-300 pb-3">
-                  <div className="w-12 h-12 rounded-full bg-[#B8252A] text-white flex items-center justify-center font-bold text-lg">
-                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  <div className="relative w-14 h-14 rounded-full bg-[#B8252A] text-white flex items-center justify-center font-bold text-xl overflow-hidden border-2 border-amber-300 shrink-0">
+                    {profilePhoto ? (
+                      <img
+                        src={profilePhoto}
+                        alt={formattedProfileName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{formattedProfileName[0].toUpperCase()}</span>
+                    )}
                   </div>
                   <div>
                     <h3 className="text-lg font-serif-title font-bold text-stone-900">
                       My Profile
                     </h3>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-950 border border-amber-300">
+                    <p className="text-xs font-bold text-stone-800">{formattedProfileName}</p>
+                    <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-950 border border-amber-300">
                       {currentRoleLabel}
                     </span>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-xs">
-                  <div className="bg-white/95 p-2.5 rounded border border-amber-200">
-                    <span className="text-stone-500 font-bold block">Name</span>
-                    <span className="text-stone-900 font-bold">
-                      {familyNameInput.trim() || user.displayName || 'Durga Bari Member'}
-                    </span>
+                <div className="space-y-2.5 text-xs">
+                  <div>
+                    <label className="text-stone-700 font-bold block mb-1">Profile DP</label>
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 rounded font-bold text-stone-900 hover:bg-amber-50 cursor-pointer">
+                      <Camera className="w-3.5 h-3.5 text-[#B8252A]" />
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleProfilePhotoChange}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
+
+                  <div>
+                    <label className="text-stone-700 font-bold block mb-1">Name</label>
+                    <input
+                      type="text"
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      placeholder="e.g. Somitavo"
+                      className="w-full px-3 py-1.5 bg-white border border-amber-200 rounded text-stone-900 font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-stone-700 font-bold block mb-1">
+                      Nickname (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={profileNickname}
+                      onChange={(e) => setProfileNickname(e.target.value)}
+                      placeholder="e.g. Pokai"
+                      className="w-full px-3 py-1.5 bg-white border border-amber-200 rounded text-stone-900 font-semibold"
+                    />
+                  </div>
+
                   <div className="bg-white/95 p-2.5 rounded border border-amber-200">
                     <span className="text-stone-500 font-bold block">Gmail</span>
                     <span className="text-stone-900 font-bold">{user.email}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleSaveProfile}
+                    disabled={savingProfile}
+                    className="px-4 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 cursor-pointer"
+                  >
+                    {savingProfile ? 'Saving...' : 'Save Profile'}
+                  </button>
                   {isAdmin && (
                     <button
                       type="button"
                       onClick={() => setViewMode('panel')}
-                      className="px-4 py-2 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800 cursor-pointer"
+                      className="px-3.5 py-2 bg-amber-800 text-white font-bold text-xs rounded shadow hover:bg-amber-900 cursor-pointer"
                     >
                       Open Admin Panel
                     </button>
@@ -913,9 +1104,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     type="button"
                     onClick={async () => {
                       setFamilyStatus('none');
+                      setProfileName('');
+                      setProfileNickname('');
+                      setProfilePhoto('');
                       await signOut();
                     }}
-                    className="px-4 py-2 bg-stone-800 text-white font-bold text-xs rounded shadow hover:bg-stone-900 ml-auto cursor-pointer"
+                    className="px-3.5 py-2 bg-stone-800 text-white font-bold text-xs rounded shadow hover:bg-stone-900 ml-auto cursor-pointer"
                   >
                     Sign Out
                   </button>
@@ -1056,7 +1250,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             >
                               <div>
                                 <span className="font-bold text-xs text-stone-900 block">
-                                  {req.name || 'Family Member'}
+                                  {formatDisplayName(req.name || 'Family Member', req.nickname)}
                                 </span>
                                 <span className="text-[11px] text-stone-600">{req.email}</span>
                               </div>
@@ -1103,7 +1297,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             >
                               <div>
                                 <span className="font-bold text-xs text-stone-900 block">
-                                  {fam.name}
+                                  {formatDisplayName(fam.name, fam.nickname)}
                                 </span>
                                 <span className="text-[11px] text-stone-600">{fam.email}</span>
                               </div>
