@@ -326,6 +326,3 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
     </section>
   );
 };
-```[cite: 24]
-
-Would you like to share `App.tsx` (or whichever file renders `TourSection`, `CommunitySection`, `TargetsSection`, and `AboutSection`) so I can wire those up to Firestore too?
