@@ -41,11 +41,12 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
       </aside>
 
       {/* Top Controls Floating Bar: Language Switcher & Admin Status */}
-      <div className="fixed top-4 left-4 z-50 flex items-center gap-3">
+      <div className="fixed top-4 left-4 z-[60] pointer-events-auto flex items-center gap-3">
         {/* Language Toggle */}
         <button
+          type="button"
           onClick={onToggleLang}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5] text-[#2C1810] border-2 border-[#D97706] rounded-full shadow-md hover:bg-[#FEF3C7] transition-all text-xs font-bold"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5] text-[#2C1810] border-2 border-[#D97706] rounded-full shadow-md hover:bg-[#FEF3C7] transition-all text-xs font-bold cursor-pointer"
         >
           <Globe className="w-4 h-4 text-[#B8252A]" />
           <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
@@ -70,7 +71,7 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
                 signOut();
               }}
               title={t.logout}
-              className="p-1 hover:bg-white/20 rounded-full transition-colors"
+              className="p-1 hover:bg-white/20 rounded-full transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -79,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
           <button
             type="button"
             onClick={onOpenAdmin}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5]/90 text-stone-700 border border-stone-300 rounded-full shadow-sm hover:border-[#B8252A] hover:text-[#B8252A] transition-all text-xs font-semibold"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5]/90 text-stone-700 border border-stone-300 rounded-full shadow-sm hover:border-[#B8252A] hover:text-[#B8252A] transition-all text-xs font-semibold cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>{t.adminLogin}</span>
