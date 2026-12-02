@@ -14,6 +14,8 @@ interface AuthContextType {
   isApproved: boolean;
   familyStatus: FamilyStatus;
   refreshStatus: () => Promise<void>;
+  /** a rejected person can send their approval request again */
+  requestAgain: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -25,6 +27,7 @@ const AuthContext = createContext<AuthContextType>({
   isApproved: false,
   familyStatus: 'none',
   refreshStatus: async () => {},
+  requestAgain: async () => {},
   signOut: async () => {},
 });
 
@@ -120,6 +123,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (auth.currentUser) await apply(auth.currentUser);
   };
 
+  const requestAgain = async () => {
+    const u = auth.currentUser;
+    if (!u?.email) return;
+    await setDoc(
+      doc(db, 'family_requests', emailKey(u.email)),
+      { status: 'pending', updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+    await apply(u);
+  };
+
   const signOut = async () => {
     await firebaseSignOut(auth);
   };
@@ -134,6 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isApproved: isAdmin || familyStatus === 'approved',
         familyStatus,
         refreshStatus,
+        requestAgain,
         signOut,
       }}
     >
