@@ -42,7 +42,27 @@ async function resolveAccess(u: User): Promise<{ admin: boolean; status: FamilyS
   } catch {
     admin = false;
   }
-  if (admin) return { admin: true, status: 'approved' };
+  if (admin) {
+    // Make sure admins also appear in the public family list, like everyone else.
+    try {
+      const ref = doc(db, 'family_allowlist', emailKey(email));
+      if (!(await getDoc(ref)).exists()) {
+        await setDoc(
+          ref,
+          {
+            name: u.displayName || email.split('@')[0],
+            email,
+            status: 'approved',
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    } catch {
+      /* not critical */
+    }
+    return { admin: true, status: 'approved' };
+  }
 
   const key = emailKey(email);
   try {
