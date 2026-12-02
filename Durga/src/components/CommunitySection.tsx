@@ -1,158 +1,110 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, Lock, Send, Trash2 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth } from '../contexts/AuthContext';
 import { translations } from '../lib/translations';
 
 interface CommunitySectionProps {
   lang: 'bn' | 'en';
-  onRequestLogin?: () => void;
+  onRequestLogin?: () => void; // kept so App.tsx does not need to change
 }
 
-interface FamilyComment {
-  id: string; // = author's uid
-  authorUid: string;
-  authorEmail: string;
+interface MemberCard {
+  id: string;
   name: string;
-  text: string;
-  createdAtMs: number;
+  nickname: string;
+  about: string;
+  photoUrl: string;
 }
 
-interface Profile {
-  name?: string;
-  nickname?: string;
-  photoUrl?: string;
-}
-
-const MAX_LEN = 300;
+const AUTOPLAY_MS = 6000;
+const TILTS = [-1.6, 0.8, -0.6];
 
 const copy = {
   bn: {
-    placeholder: 'পরিবারের জন্য কিছু লিখুন…',
-    post: 'পোস্ট করুন',
-    posting: 'পোস্ট হচ্ছে…',
-    posted: 'আপনি কমেন্ট করেছেন। নতুন কিছু লিখতে হলে আগে নিচের আপনার কমেন্টটি মুছুন।',
-    login: 'কমেন্ট দেখতে সবাই পারবেন, লিখতে লগইন করুন।',
-    loginBtn: 'লগইন',
-    pending: 'অ্যাডমিনের অনুমোদনের অপেক্ষায় আছেন। অনুমোদন পেলে কমেন্ট লিখতে পারবেন।',
-    rejected: 'আপনার অনুরোধ অনুমোদিত হয়নি।',
-    recheck: 'আবার দেখুন',
-    empty: 'এখনো কোনো কমেন্ট নেই। প্রথমটি আপনার হোক!',
-    del: 'মুছুন',
-    confirmDelete: 'এই কমেন্টটি মুছে ফেলবেন?',
-    failed: 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।',
-    denied: 'আপনি আগেই একটি কমেন্ট করেছেন। নতুন লিখতে আগেরটি মুছুন।',
+    sub: 'দুর্গা বাড়ির প্রিয় মুখগুলি',
+    count: (n: number) => `${n.toLocaleString('bn-IN')} জন সদস্য`,
+    defaultAbout: 'দুর্গা বাড়ি পরিবারের গর্বিত সদস্য।',
+    empty: 'এখনো কোনো সদস্য নেই।',
     loading: 'লোড হচ্ছে…',
+    prev: 'আগের সদস্যরা',
+    next: 'পরের সদস্যরা',
   },
   en: {
-    placeholder: 'Write something for the family…',
-    post: 'Post comment',
-    posting: 'Posting…',
-    posted: 'You have already posted. To write a new comment, delete yours below first.',
-    login: 'Everyone can read. Sign in to write a comment.',
-    loginBtn: 'Sign in',
-    pending: 'Waiting for admin approval. You can write once you are approved.',
-    rejected: 'Your request was not approved.',
-    recheck: 'Check again',
-    empty: 'No comments yet. Be the first one!',
-    del: 'Delete',
-    confirmDelete: 'Delete this comment?',
-    failed: 'Something went wrong. Please try again.',
-    denied: 'You already have a comment. Delete it before writing a new one.',
+    sub: 'The faces of Durga Bari',
+    count: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`,
+    defaultAbout: 'Proud member of the Durga Bari family.',
+    empty: 'No members to show yet.',
     loading: 'Loading…',
+    prev: 'Previous members',
+    next: 'Next members',
   },
 };
 
-const timeAgo = (ms: number, lang: 'bn' | 'en'): string => {
-  const diffSec = Math.round((ms - Date.now()) / 1000);
-  const abs = Math.abs(diffSec);
-  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
-  if (abs < 60) return rtf.format(0, 'second');
-  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
-  if (abs < 86400 * 30) return rtf.format(Math.round(diffSec / 86400), 'day');
-  return new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+const getPerPage = () =>
+  typeof window !== 'undefined' && window.innerWidth < 768 ? 1 : 3;
+
+const usePerPage = () => {
+  const [perPage, setPerPage] = useState(getPerPage);
+  useEffect(() => {
+    const onResize = () => setPerPage(getPerPage());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return perPage;
 };
 
-const Avatar: React.FC<{ src?: string; name: string }> = ({ src, name }) =>
+const Avatar: React.FC<{ src: string; name: string }> = ({ src, name }) =>
   src ? (
     <img
       src={src}
       alt={name}
-      className="w-12 h-12 rounded-full object-cover border-2 border-amber-400 shrink-0"
+      className="w-24 h-24 rounded-full object-cover bg-white ring-4 ring-[#B8252A]/90 ring-offset-4 ring-offset-[#FFFDF5]"
     />
   ) : (
     <div
       aria-hidden="true"
-      className="w-12 h-12 rounded-full bg-[#B8252A] text-white font-bold text-lg flex items-center justify-center border-2 border-amber-400 shrink-0"
+      className="w-24 h-24 rounded-full bg-[#B8252A] text-white text-3xl font-bold flex items-center justify-center ring-4 ring-[#B8252A]/90 ring-offset-4 ring-offset-[#FFFDF5]"
     >
       {(name || '?').trim()[0]?.toUpperCase() || '?'}
     </div>
   );
 
-export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang, onRequestLogin }) => {
+export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang }) => {
   const t = translations[lang];
   const c = copy[lang];
-  const { user, isAdmin, isApproved, familyStatus, loading, refreshStatus } = useAuth();
+  const perPage = usePerPage();
+  const reduceMotion = useReducedMotion();
 
-  const [comments, setComments] = useState<FamilyComment[]>([]);
-  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [allow, setAllow] = useState<any[]>([]);
+  const [profiles, setProfiles] = useState<Record<string, any>>({});
   const [ready, setReady] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [paused, setPaused] = useState(false);
 
-  // Live comments, newest first
+  // Everyone in the family list (admins are included automatically and look the same)
   useEffect(() => {
-    const q = query(collection(db, 'family_comments'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(
-      q,
+      collection(db, 'family_allowlist'),
       (snap) => {
-        setComments(
-          snap.docs.map((d) => {
-            const data = d.data({ serverTimestamps: 'estimate' });
-            return {
-              id: d.id,
-              authorUid: data.authorUid || d.id,
-              authorEmail: String(data.authorEmail || '').toLowerCase(),
-              name: data.name || '',
-              text: data.text || '',
-              createdAtMs: data.createdAt?.toMillis?.() ?? Date.now(),
-            };
-          })
-        );
+        setAllow(snap.docs.map((d) => d.data()));
         setReady(true);
       },
-      (err) => {
-        console.error('[family_comments]', err);
-        setReady(true);
-      }
+      () => setReady(true)
     );
     return unsub;
   }, []);
 
-  // Live profiles: name / nickname / photo are looked up at display time,
-  // so changing your profile updates every comment automatically.
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, 'user_profiles'),
       (snap) => {
-        const map: Record<string, Profile> = {};
+        const map: Record<string, any> = {};
         snap.docs.forEach((d) => {
           const p = d.data();
           const em = String(p.email || '').trim().toLowerCase();
-          if (em) map[em] = { name: p.name, nickname: p.nickname, photoUrl: p.photoUrl };
+          if (em) map[em] = p;
         });
         setProfiles(map);
       },
@@ -161,201 +113,193 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({ lang, onRequ
     return unsub;
   }, []);
 
-  const myEmail = (user?.email || '').trim().toLowerCase();
-  const myComment = user ? comments.find((cm) => cm.authorUid === user.uid) : undefined;
+  const members = useMemo<MemberCard[]>(() => {
+    return allow
+      .map((a) => {
+        const em = String(a.email || '').trim().toLowerCase();
+        const p = profiles[em] || {};
+        return {
+          id: em,
+          name: String(p.name || a.name || em.split('@')[0] || '').trim(),
+          nickname: String(p.nickname || a.nickname || '').trim(),
+          about: String(p.bio || '').trim(),
+          photoUrl: p.photoUrl || a.photoUrl || '',
+        };
+      })
+      .filter((m) => m.id && m.name)
+      .sort((x, y) => x.name.localeCompare(y.name));
+  }, [allow, profiles]);
 
-  const post = async () => {
-    const text = draft.trim();
-    if (!user || !text || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const name = profiles[myEmail]?.name || user.displayName || myEmail.split('@')[0];
-      await setDoc(doc(db, 'family_comments', user.uid), {
-        authorUid: user.uid,
-        authorEmail: myEmail,
-        name,
-        text,
-        createdAt: serverTimestamp(),
-      });
-      setDraft('');
-    } catch (e: any) {
-      setError(e?.code === 'permission-denied' ? c.denied : c.failed);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (id: string) => {
-    if (!window.confirm(c.confirmDelete)) return;
-    setError('');
-    try {
-      await deleteDoc(doc(db, 'family_comments', id));
-    } catch {
-      setError(c.failed);
-    }
-  };
-
-  const renderComposer = () => {
-    if (loading) return null;
-
-    if (!user) {
-      return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
-          <span className="flex items-center gap-2 text-sm text-stone-200">
-            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-            {c.login}
-          </span>
-          <button
-            type="button"
-            onClick={onRequestLogin}
-            className="px-4 py-2 bg-[#B8252A] hover:bg-red-800 text-white text-sm font-bold rounded-lg cursor-pointer"
-          >
-            {c.loginBtn}
-          </button>
-        </div>
-      );
-    }
-
-    if (!isApproved) {
-      return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
-          <span className="flex items-center gap-2 text-sm text-stone-200">
-            <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-            {familyStatus === 'rejected' ? c.rejected : c.pending}
-          </span>
-          <button
-            type="button"
-            onClick={refreshStatus}
-            className="px-4 py-2 bg-stone-700 hover:bg-stone-600 text-white text-sm font-bold rounded-lg cursor-pointer"
-          >
-            {c.recheck}
-          </button>
-        </div>
-      );
-    }
-
-    if (myComment) {
-      return (
-        <div className="rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4 text-sm text-stone-200">
-          {c.posted}
-        </div>
-      );
-    }
-
-    return (
-      <div className="rounded-2xl border border-amber-400/40 bg-stone-900/70 p-4">
-        <textarea
-          rows={3}
-          maxLength={MAX_LEN}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={c.placeholder}
-          className="w-full resize-none rounded-xl bg-stone-950/70 border border-stone-700 focus:border-amber-400 focus:outline-none px-3 py-2.5 text-stone-100 placeholder:text-stone-500"
-        />
-        <div className="mt-2 flex items-center justify-between gap-3">
-          <span className="text-xs text-stone-400">
-            {draft.length}/{MAX_LEN}
-          </span>
-          <button
-            type="button"
-            onClick={post}
-            disabled={busy || !draft.trim()}
-            className="flex items-center gap-2 px-4 py-2 bg-[#B8252A] hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-lg cursor-pointer"
-          >
-            <Send className="w-4 h-4" />
-            {busy ? c.posting : c.post}
-          </button>
-        </div>
-      </div>
+  // Pages of `perPage` people; the last page wraps around so it is always full
+  const pages = useMemo<MemberCard[][]>(() => {
+    const n = members.length;
+    if (n === 0) return [];
+    if (n <= perPage) return [members];
+    const count = Math.ceil(n / perPage);
+    return Array.from({ length: count }, (_, p) =>
+      Array.from({ length: perPage }, (_, k) => members[(p * perPage + k) % n])
     );
+  }, [members, perPage]);
+
+  const current = pages.length ? Math.min(page, pages.length - 1) : 0;
+  const go = (delta: number) => {
+    if (pages.length < 2) return;
+    setPage((current + delta + pages.length) % pages.length);
   };
+
+  useEffect(() => {
+    if (pages.length < 2 || paused || reduceMotion) return;
+    const id = setInterval(() => {
+      setPage((p) => (Math.min(p, pages.length - 1) + 1) % pages.length);
+    }, AUTOPLAY_MS);
+    return () => clearInterval(id);
+  }, [pages.length, paused, reduceMotion, current]);
+
+  const visible = pages[current] || [];
 
   return (
     <section
       id="community"
-      className="py-20 relative paper-texture bg-[#18111e] text-white overflow-hidden"
+      className="py-20 relative overflow-hidden text-white"
+      style={{
+        background:
+          'radial-gradient(ellipse at 50% 0%, rgba(245,158,11,0.20), transparent 60%), linear-gradient(180deg,#1b0f26 0%,#2a0e1a 100%)',
+      }}
     >
-      <div className="max-w-3xl mx-auto px-4 relative z-10">
-        <div className="mb-8">
-          <div className="washi-tape px-4 py-1 text-xs font-bold text-amber-900 inline-block mb-2">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-20"
+        style={{
+          backgroundImage: 'radial-gradient(#f5c97a 0.75px, transparent 0.75px)',
+          backgroundSize: '28px 28px',
+        }}
+      />
+
+      <div className="max-w-6xl mx-auto px-4 relative z-10">
+        <div className="text-center mb-12">
+          <div className="washi-tape px-4 py-1 text-xs font-bold text-amber-900 inline-block mb-3">
             ✦ DURGA BARI PORIBAR ✦
           </div>
           <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-amber-300">
             {t.community}
           </h2>
+          <p className="mt-3 text-amber-100/80 font-semibold">{c.sub}</p>
+          {members.length > 0 && (
+            <p className="mt-1 text-xs tracking-widest uppercase text-amber-200/60">
+              {c.count(members.length)}
+            </p>
+          )}
         </div>
 
-        <div className="rounded-2xl border-2 border-amber-500/30 bg-purple-950/40 backdrop-blur-md p-4 sm:p-6 space-y-4">
-          {renderComposer()}
-
-          {error && (
-            <div role="alert" className="rounded-lg bg-red-900/70 border border-red-500/60 px-3 py-2 text-sm">
-              {error}
-            </div>
-          )}
-
-          {!ready ? (
-            <p className="text-center text-sm text-stone-300 py-8">{c.loading}</p>
-          ) : comments.length === 0 ? (
-            <p className="text-center text-sm text-stone-300 py-8">{c.empty}</p>
-          ) : (
-            <div className="space-y-3">
-              <AnimatePresence initial={false}>
-                {comments.map((cm) => {
-                  const prof = profiles[cm.authorEmail];
-                  const name = prof?.name || cm.name || cm.authorEmail.split('@')[0];
-                  const nick = (prof?.nickname || '').trim();
-                  const mine = user?.uid === cm.authorUid;
-                  return (
-                    <motion.article
-                      key={cm.id}
-                      layout
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, x: -24 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-                      className={`flex gap-3 p-4 rounded-2xl border ${
-                        mine
-                          ? 'bg-amber-500/10 border-amber-400/60'
-                          : 'bg-stone-900/80 border-stone-700'
-                      }`}
+        {!ready ? (
+          <p className="text-center text-sm text-amber-100/70 py-16">{c.loading}</p>
+        ) : members.length === 0 ? (
+          <p className="text-center text-sm text-amber-100/70 py-16">{c.empty}</p>
+        ) : (
+          <div
+            role="group"
+            aria-roledescription="carousel"
+            onPointerEnter={(e) => e.pointerType === 'mouse' && setPaused(true)}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={() => setPaused(false)}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`${current}-${perPage}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: 0.25 } }}
+                drag={perPage === 1 ? 'x' : false}
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.25}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -60) go(1);
+                  else if (info.offset.x > 60) go(-1);
+                }}
+                className="flex flex-col md:flex-row md:justify-center gap-10 md:gap-6 pt-4"
+              >
+                {visible.map((m, k) => (
+                  <motion.article
+                    key={`${current}-${m.id}`}
+                    initial={{ opacity: 0, y: 32, rotate: 0 }}
+                    animate={{ opacity: 1, y: 0, rotate: perPage === 1 ? 0 : TILTS[k % 3] }}
+                    whileHover={{ rotate: 0, y: -8 }}
+                    transition={{ delay: k * 0.12, type: 'spring', stiffness: 140, damping: 18 }}
+                    className="relative w-full max-w-sm mx-auto md:mx-0 md:flex-1 md:max-w-[22rem] bg-[#FFFDF5] rounded-sm border-b-4 border-[#B8252A] px-6 pt-10 pb-8 text-center shadow-[0_20px_44px_-14px_rgba(0,0,0,0.7)]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`${k % 2 === 0 ? 'washi-tape' : 'washi-tape-alt'} absolute -top-3 left-1/2 -ml-12 w-24 h-6`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-4 right-5 text-6xl leading-none font-serif-title text-[#B8252A]/10 select-none"
                     >
-                      <Avatar src={prof?.photoUrl} name={name} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <h4 className="font-bold text-amber-200 break-words">{name}</h4>
-                          {nick && (
-                            <span className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 px-2 py-0.5 rounded-full">
-                              {nick}
-                            </span>
-                          )}
-                          <span className="text-xs text-stone-400 sm:ml-auto">
-                            {timeAgo(cm.createdAtMs, lang)}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-stone-100 whitespace-pre-wrap break-words">
-                          {cm.text}
-                        </p>
-                      </div>
-                      {(isAdmin || (mine && isApproved)) && (
-                        <button
-                          type="button"
-                          onClick={() => remove(cm.id)}
-                          title={c.del}
-                          aria-label={c.del}
-                          className="self-start p-1.5 text-stone-400 hover:text-red-400 rounded cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </motion.article>
-                  );
-                })}
-              </AnimatePresence>
-            </div>
-          )}
-        </div>
+                      ”
+                    </span>
+
+                    <div className="flex justify-center">
+                      <Avatar src={m.photoUrl} name={m.name} />
+                    </div>
+
+                    <h3 className="mt-5 text-xl font-serif-title font-bold text-stone-900 break-words">
+                      {m.name}
+                    </h3>
+                    {m.nickname && (
+                      <span className="inline-block mt-1.5 px-3 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+                        “{m.nickname}”
+                      </span>
+                    )}
+
+                    <div className="mx-auto my-4 h-px w-16 bg-gradient-to-r from-transparent via-[#B8252A]/60 to-transparent" />
+
+                    <p className="text-sm leading-relaxed text-stone-700 italic line-clamp-4 min-h-[5rem]">
+                      {m.about || c.defaultAbout}
+                    </p>
+                  </motion.article>
+                ))}
+              </motion.div>
+            </AnimatePresence>
+
+            {pages.length > 1 && (
+              <div className="mt-10 flex items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => go(-1)}
+                  aria-label={c.prev}
+                  className="p-2 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {pages.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setPage(i)}
+                      aria-label={`${i + 1} / ${pages.length}`}
+                      aria-current={i === current ? 'true' : undefined}
+                      className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
+                        i === current ? 'w-7 bg-amber-300' : 'w-2.5 bg-white/30 hover:bg-white/50'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => go(1)}
+                  aria-label={c.next}
+                  className="p-2 rounded-full border border-amber-300/40 text-amber-200 hover:bg-amber-300/15 transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
