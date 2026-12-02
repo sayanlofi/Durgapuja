@@ -1,9 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { signInWithGoogle } from '../lib/googleAuth';
-import { compressImage } from '../lib/imageCompress';
+import {
+  doc,
+  setDoc,
+  addDoc,
+  deleteDoc,
+  collection,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { X, Lock, Save, Plus, Trash2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 
 interface AdminModalProps {
@@ -27,56 +34,108 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   members,
   targets,
   settings,
-  onRefreshData
+  onRefreshData,
 }) => {
   const { user, isAdmin, loading, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'>('festival');
+  const [activeTab, setActiveTab] = useState<
+    'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'
+  >('festival');
 
-  // Auth Form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  // Status message
   const [toastMsg, setToastMsg] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
-  // Next Festival Form State
   const [festForm, setFestForm] = useState({
-    id: festival?.id,
+    id: festival?.id || 'next',
     name: festival?.name || 'Maha Durga Puja 2026',
     tagline: festival?.tagline || 'Maa Aschhen... Anandame Katu Amader Dingouli',
     date: festival?.date || 'October 18 – October 22, 2026',
     target_date: festival?.target_date || '2026-10-18T00:00:00',
     venue: festival?.venue || 'Durga Bari Ground, Salt Lake, Kolkata',
     description: festival?.description || '',
-    images: festival?.images || ['/images/durga_puja.jpg']
+    images: festival?.images || ['/images/durga_puja.jpg'],
   });
 
-  // Next Tour Form State
   const [tourForm, setTourForm] = useState({
-    id: tour?.id,
+    id: tour?.id || 'next',
     destination: tour?.destination || 'Darjeeling & Kurseong Hills',
     dates: tour?.dates || 'November 12 – November 17, 2026',
     budget: tour?.budget || '₹14,500 / person',
     meeting_point: tour?.meeting_point || 'Sealdah Railway Station Platform 9',
     description: tour?.description || '',
-    images: tour?.images || ['/images/tour_mountains.jpg']
+    images: tour?.images || ['/images/tour_mountains.jpg'],
   });
 
-  // Member Form state for adding/editing members
-  const [newMember, setNewMember] = useState({ name: '', role: '', quote: '', photo_url: '/images/member1.jpg' });
+  const [newMember, setNewMember] = useState({
+    name: '',
+    role: '',
+    quote: '',
+    photo_url: '/images/member1.jpg',
+  });
 
-  // Target Form state
   const [newTarget, setNewTarget] = useState({ title: '', note: '' });
 
-  // Settings state
   const [settingsForm, setSettingsForm] = useState({
     about_story: settings?.about_story || '',
-    stats: settings?.stats || { years_together: 8, active_members: 64, pujas_celebrated: 24, tours_completed: 7 },
-    social_links: settings?.social_links || { youtube: '', whatsapp: '', email: '', facebook: '', instagram: '' }
+    stats: settings?.stats || {
+      years_together: 8,
+      active_members: 64,
+      pujas_celebrated: 24,
+      tours_completed: 7,
+    },
+    social_links: settings?.social_links || {
+      youtube: '',
+      whatsapp: '',
+      email: '',
+      facebook: '',
+      instagram: '',
+    },
   });
+
+  useEffect(() => {
+    if (festival) {
+      setFestForm((prev) => ({
+        ...prev,
+        id: festival.id || prev.id || 'next',
+        name: festival.name ?? prev.name,
+        tagline: festival.tagline ?? prev.tagline,
+        date: festival.date ?? prev.date,
+        target_date: festival.target_date ?? prev.target_date,
+        venue: festival.venue ?? prev.venue,
+        description: festival.description ?? prev.description,
+        images: festival.images ?? prev.images,
+      }));
+    }
+  }, [festival]);
+
+  useEffect(() => {
+    if (tour) {
+      setTourForm((prev) => ({
+        ...prev,
+        id: tour.id || prev.id || 'next',
+        destination: tour.destination ?? prev.destination,
+        dates: tour.dates ?? prev.dates,
+        budget: tour.budget ?? prev.budget,
+        meeting_point: tour.meeting_point ?? prev.meeting_point,
+        description: tour.description ?? prev.description,
+        images: tour.images ?? prev.images,
+      }));
+    }
+  }, [tour]);
+
+  useEffect(() => {
+    if (settings) {
+      setSettingsForm((prev) => ({
+        about_story: settings.about_story ?? prev.about_story,
+        stats: settings.stats ?? prev.stats,
+        social_links: settings.social_links ?? prev.social_links,
+      }));
+    }
+  }, [settings]);
 
   if (!isOpen) return null;
 
@@ -114,152 +173,120 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  // Save Next Festival Details
   const handleSaveFestival = async () => {
     try {
-      const res = await fetch('/api/festivals', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(festForm)
-      });
-      if (!res.ok) throw new Error('Failed to update festival details');
+      const docId = String(festForm.id || 'next');
+      await setDoc(
+        doc(db, 'festivals', docId),
+        {
+          ...festForm,
+          id: docId,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       showToast('Next Festival updated!');
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to update festival details', 'error');
     }
   };
 
-  // Save Next Tour Details
   const handleSaveTour = async () => {
     try {
-      const res = await fetch('/api/tours', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tourForm)
-      });
-      if (!res.ok) throw new Error('Failed to update tour details');
+      const docId = String(tourForm.id || 'next');
+      await setDoc(
+        doc(db, 'tours', docId),
+        {
+          ...tourForm,
+          id: docId,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       showToast('Next Tour updated!');
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to update tour details', 'error');
     }
   };
 
-  // Upload compressed photo handler
-  const handleFileUpload = async (file: File, callback: (url: string) => void) => {
-    try {
-      showToast('Compressing & uploading photo...');
-      const compressedBase64 = await compressImage(file, 1600, 0.85);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: file.name,
-          fileBase64: compressedBase64,
-          contentType: 'image/jpeg'
-        })
-      });
-      const data = await res.json();
-      if (data.url) {
-        callback(data.url);
-        showToast('Photo uploaded successfully!');
-      } else {
-        throw new Error('Upload failed');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Image upload error', 'error');
-    }
-  };
-
-  // Member CRUD
   const handleAddMember = async () => {
-    if (!newMember.name) return;
+    if (!newMember.name.trim()) return;
     try {
-      const res = await fetch('/api/members', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newMember)
+      await addDoc(collection(db, 'members'), {
+        name: newMember.name.trim(),
+        role: newMember.role.trim(),
+        quote: newMember.quote.trim(),
+        photo_url: newMember.photo_url.trim() || '/images/member1.jpg',
+        createdAt: serverTimestamp(),
       });
-      if (!res.ok) throw new Error('Failed to add member');
       showToast('New member added!');
       setNewMember({ name: '', role: '', quote: '', photo_url: '/images/member1.jpg' });
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to add member', 'error');
     }
   };
 
-  const handleDeleteMember = async (id: number) => {
+  const handleDeleteMember = async (id: string | number) => {
     if (!confirm('Are you sure you want to delete this member?')) return;
     try {
-      const res = await fetch('/api/members', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      if (!res.ok) throw new Error('Failed to delete member');
+      await deleteDoc(doc(db, 'members', String(id)));
       showToast('Member removed');
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to delete member', 'error');
     }
   };
 
-  // Targets CRUD
   const handleAddTarget = async () => {
-    if (!newTarget.title) return;
+    if (!newTarget.title.trim()) return;
     try {
-      const res = await fetch('/api/targets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: newTarget.title, note: newTarget.note, done: false })
+      await addDoc(collection(db, 'targets'), {
+        title: newTarget.title.trim(),
+        note: newTarget.note.trim(),
+        done: false,
+        createdAt: serverTimestamp(),
       });
-      if (!res.ok) throw new Error('Failed to add target');
       showToast('New target goal added!');
       setNewTarget({ title: '', note: '' });
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to add target', 'error');
     }
   };
 
-  const handleDeleteTarget = async (id: number) => {
+  const handleDeleteTarget = async (id: string | number) => {
     try {
-      const res = await fetch('/api/targets', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      if (!res.ok) throw new Error('Failed to delete target');
+      await deleteDoc(doc(db, 'targets', String(id)));
       showToast('Target removed');
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to delete target', 'error');
     }
   };
 
-  // Save Site Settings
   const handleSaveSettings = async () => {
     try {
-      const res = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settingsForm)
-      });
-      if (!res.ok) throw new Error('Failed to save settings');
+      await setDoc(
+        doc(db, 'settings', 'site'),
+        {
+          ...settingsForm,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       showToast('Settings saved!');
       onRefreshData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Failed to save settings', 'error');
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-[#FFFDF5] w-full max-w-4xl rounded-xl border-4 border-[#B8252A] shadow-2xl overflow-hidden relative my-8">
-        {/* Modal Top Bar */}
         <div className="bg-[#B8252A] text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold font-serif-title text-xl">
             <Lock className="w-5 h-5 text-amber-300" />
@@ -281,29 +308,30 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           </div>
         </div>
 
-        {/* Toast Alert Banner */}
         {toastMsg && (
-          <div className={`px-6 py-2.5 text-xs font-bold flex items-center justify-between ${
-            toastType === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-700 text-white'
-          }`}>
+          <div
+            className={`px-6 py-2.5 text-xs font-bold flex items-center justify-between ${
+              toastType === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-700 text-white'
+            }`}
+          >
             <span>{toastMsg}</span>
           </div>
         )}
 
-        {/* Main Content Area */}
         <div className="p-6">
           {loading ? (
             <div className="py-12 text-center text-sm font-bold text-stone-600">
               Checking authorization...
             </div>
           ) : !user ? (
-            /* Login Form */
             <div className="max-w-md mx-auto py-8">
               <div className="text-center mb-6">
                 <div className="w-12 h-12 rounded-full bg-red-100 text-[#B8252A] flex items-center justify-center mx-auto mb-2">
                   <KeyRound className="w-6 h-6" />
                 </div>
-                <h3 className="text-2xl font-serif-title font-bold text-stone-900">Authorized Admin Sign In</h3>
+                <h3 className="text-2xl font-serif-title font-bold text-stone-900">
+                  Authorized Admin Sign In
+                </h3>
                 <p className="text-xs text-stone-500 font-semibold mt-1">
                   Sign in with an approved committee Firebase account
                 </p>
@@ -325,8 +353,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </button>
 
               <div className="relative my-4 text-center">
-                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-stone-300"></div></div>
-                <span className="relative bg-[#FFFDF5] px-3 text-xs text-stone-500 font-bold">OR SIGN IN WITH EMAIL</span>
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-stone-300"></div>
+                </div>
+                <span className="relative bg-[#FFFDF5] px-3 text-xs text-stone-500 font-bold">
+                  OR SIGN IN WITH EMAIL
+                </span>
               </div>
 
               <form onSubmit={handleEmailAuth} className="space-y-4">
@@ -364,14 +396,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </form>
             </div>
           ) : !isAdmin ? (
-            /* Logged in, but email is NOT in Firestore admins collection */
             <div className="max-w-md mx-auto py-10 text-center space-y-4">
               <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
                 <ShieldAlert className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-serif-title font-bold text-stone-900">Access Denied</h3>
               <p className="text-xs text-stone-600 font-semibold">
-                Signed in as <span className="font-bold text-stone-900">{user.email}</span>, but this account is not on the authorized Durga Bari admin list.
+                Signed in as <span className="font-bold text-stone-900">{user.email}</span>, but
+                this account is not on the authorized Durga Bari admin list.
               </p>
               <button
                 onClick={signOut}
@@ -381,7 +413,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </button>
             </div>
           ) : (
-            /* Authorized Admin Control Dashboard Tabs */
             <div>
               <div className="flex border-b border-stone-300 gap-2 overflow-x-auto pb-2 mb-6">
                 {[
@@ -389,7 +420,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   { id: 'tour', label: 'Next Tour' },
                   { id: 'members', label: 'Community' },
                   { id: 'targets', label: 'Targets' },
-                  { id: 'settings', label: 'Settings & Stats' }
+                  { id: 'settings', label: 'Settings & Stats' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -405,12 +436,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 ))}
               </div>
 
-              {/* Next Festival Editor Tab */}
               {activeTab === 'festival' && (
                 <div className="space-y-4">
-                  <h3 className="font-bold text-stone-900 text-lg">Edit Next Festival (Durga Puja / Dol / Kali)</h3>
+                  <h3 className="font-bold text-stone-900 text-lg">
+                    Edit Next Festival (Durga Puja / Dol / Kali)
+                  </h3>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Festival Name</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Festival Name
+                    </label>
                     <input
                       type="text"
                       value={festForm.name}
@@ -431,7 +465,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Dates Display</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Dates Display
+                      </label>
                       <input
                         type="text"
                         value={festForm.date}
@@ -451,7 +487,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Description
+                    </label>
                     <textarea
                       rows={3}
                       value={festForm.description}
@@ -461,19 +499,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Upload New Festival Photo</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Festival Photo Path (from public/images on GitHub)
+                    </label>
                     <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          handleFileUpload(file, (url) => {
-                            setFestForm(prev => ({ ...prev, images: [url, ...prev.images] }));
-                          });
-                        }
-                      }}
-                      className="text-xs text-stone-600"
+                      type="text"
+                      value={festForm.images?.[0] || ''}
+                      onChange={(e) =>
+                        setFestForm({
+                          ...festForm,
+                          images: [e.target.value, ...(festForm.images?.slice(1) || [])],
+                        })
+                      }
+                      placeholder="/images/durga_puja.jpg"
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
                     />
                   </div>
 
@@ -487,12 +526,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* Next Tour Editor Tab */}
               {activeTab === 'tour' && (
                 <div className="space-y-4">
                   <h3 className="font-bold text-stone-900 text-lg">Edit Next Group Tour</h3>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Destination</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Destination
+                    </label>
                     <input
                       type="text"
                       value={tourForm.destination}
@@ -512,7 +552,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Budget Per Person</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Budget Per Person
+                      </label>
                       <input
                         type="text"
                         value={tourForm.budget}
@@ -523,7 +565,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Meeting Point</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Meeting Point
+                    </label>
                     <input
                       type="text"
                       value={tourForm.meeting_point}
@@ -533,11 +577,31 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Description
+                    </label>
                     <textarea
                       rows={3}
                       value={tourForm.description}
                       onChange={(e) => setTourForm({ ...tourForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Tour Photo Path (from public/images on GitHub)
+                    </label>
+                    <input
+                      type="text"
+                      value={tourForm.images?.[0] || ''}
+                      onChange={(e) =>
+                        setTourForm({
+                          ...tourForm,
+                          images: [e.target.value, ...(tourForm.images?.slice(1) || [])],
+                        })
+                      }
+                      placeholder="/images/tour_mountains.jpg"
                       className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
                     />
                   </div>
@@ -552,7 +616,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* Members Admin Tab */}
               {activeTab === 'members' && (
                 <div className="space-y-6">
                   <h3 className="font-bold text-stone-900 text-lg">Manage Community Members</h3>
@@ -581,19 +644,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       onChange={(e) => setNewMember({ ...newMember, quote: e.target.value })}
                       className="w-full px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
                     />
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            handleFileUpload(file, (url) => {
-                              setNewMember(prev => ({ ...prev, photo_url: url }));
-                            });
-                          }
-                        }}
-                        className="text-xs text-stone-600"
+                        type="text"
+                        placeholder="/images/member1.jpg"
+                        value={newMember.photo_url}
+                        onChange={(e) => setNewMember({ ...newMember, photo_url: e.target.value })}
+                        className="flex-1 min-w-[180px] px-3 py-1.5 border rounded text-xs bg-white text-stone-900"
                       />
                       <button
                         onClick={handleAddMember}
@@ -607,9 +664,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
                   <div className="space-y-2">
                     {members.map((mem) => (
-                      <div key={mem.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                      <div
+                        key={mem.id}
+                        className="flex items-center justify-between p-3 bg-white rounded border border-stone-200"
+                      >
                         <div className="flex items-center gap-3">
-                          <img src={mem.photo_url || '/images/member1.jpg'} alt={mem.name} className="w-10 h-10 rounded-full object-cover" />
+                          <img
+                            src={mem.photo_url || '/images/member1.jpg'}
+                            alt={mem.name}
+                            className="w-10 h-10 rounded-full object-cover"
+                          />
                           <div>
                             <span className="font-bold text-sm text-stone-900">{mem.name}</span>
                             <span className="text-xs text-stone-500 block">{mem.role}</span>
@@ -627,7 +691,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* Targets Editor Tab */}
               {activeTab === 'targets' && (
                 <div className="space-y-6">
                   <h3 className="font-bold text-stone-900 text-lg">Manage Diary Preparation Targets</h3>
@@ -658,12 +721,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
                   <div className="space-y-2">
                     {targets.map((tgt) => (
-                      <div key={tgt.id} className="flex items-center justify-between p-3 bg-white rounded border border-stone-200">
+                      <div
+                        key={tgt.id}
+                        className="flex items-center justify-between p-3 bg-white rounded border border-stone-200"
+                      >
                         <div>
-                          <span className={`font-bold text-sm ${tgt.done ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                          <span
+                            className={`font-bold text-sm ${
+                              tgt.done ? 'line-through text-stone-400' : 'text-stone-900'
+                            }`}
+                          >
                             {tgt.title}
                           </span>
-                          {tgt.note && <span className="text-xs text-stone-500 block">{tgt.note}</span>}
+                          {tgt.note && (
+                            <span className="text-xs text-stone-500 block">{tgt.note}</span>
+                          )}
                         </div>
                         <button
                           onClick={() => handleDeleteTarget(tgt.id)}
@@ -677,7 +749,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* Settings Tab */}
               {activeTab === 'settings' && (
                 <div className="space-y-4">
                   <h3 className="font-bold text-stone-900 text-lg">Site Settings & Statistics</h3>
@@ -686,7 +757,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     <textarea
                       rows={4}
                       value={settingsForm.about_story}
-                      onChange={(e) => setSettingsForm({ ...settingsForm, about_story: e.target.value })}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, about_story: e.target.value })
+                      }
                       className="w-full px-3 py-2 border rounded text-sm text-stone-900 bg-white"
                     />
                   </div>
