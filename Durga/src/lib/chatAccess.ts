@@ -1,0 +1,34 @@
+import { useEffect, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from './firebase';
+import { useAuth, emailKey } from '../contexts/AuthContext';
+
+/** Change to 'https://your-second-project.vercel.app' if you deploy a true separate site */
+export const CHAT_URL = '/chat';
+
+/** true only for approved family + admins (matches canPost() in your rules) */
+export function useChatAccess() {
+  const { user, isAdmin } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [allowed, setAllowed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      if (!user) { if (active) { setAllowed(false); setLoading(false); } return; }
+      if (isAdmin) { if (active) { setAllowed(true); setLoading(false); } return; }
+      try {
+        const snap = await getDoc(doc(db, 'family_allowlist', emailKey(user.email)));
+        if (active) setAllowed(snap.exists());
+      } catch {
+        if (active) setAllowed(false);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    run();
+    return () => { active = false; };
+  }, [user, isAdmin]);
+
+  return { loading, allowed };
+}
