@@ -27,7 +27,7 @@ import { MessageCircle } from 'lucide-react';
 handleGoogleRedirect();
 
 function MainApp() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isApproved } = useAuth();
   const { allowed: canChat } = useChatAccess(); // ← gate the floating button
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
@@ -71,7 +71,14 @@ function MainApp() {
   useEffect(() => { loadAllData(); }, [loadAllData]);
 
   const openPanel = () => { setIsProfileOpen(false); setIsAdminOpen(true); };
-  const openProfile = () => { if (!user) { openPanel(); return; } setIsAdminOpen(false); setIsProfileOpen(true); };
+
+  // Only approved members / admins can open the profile card.
+  // Everyone else just sees their request status in the portal.
+  const openProfile = () => {
+    if (!user || !isApproved) { openPanel(); return; }
+    setIsAdminOpen(false);
+    setIsProfileOpen(true);
+  };
 
   const handlePostWish = async (name: string, message: string, color: string) => {
     if (!user) { openPanel(); throw new Error('Please sign in with Google or Gmail first to post a wish.'); }
