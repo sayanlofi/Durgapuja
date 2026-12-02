@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { emailKey, useAuth } from '../contexts/AuthContext';
-import { useChatAccess, CHAT_URL } from '../lib/chatAccess'; // ← NEW
+import { CHAT_URL } from '../lib/chatAccess'; // ← only CHAT_URL now (no useChatAccess)
 import { translations } from '../lib/translations';
 import {
   BookMarked, CalendarDays, Compass, Globe, Heart, Images, Info, Lock, LogOut,
@@ -43,7 +43,6 @@ const Avatar: React.FC<{ src?: string; name: string; className?: string }> = ({ 
 
 export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin, onOpenProfile }) => {
   const { user, isAdmin, signOut } = useAuth();
-  const { allowed: canChat } = useChatAccess(); // ← gate nav entries
   const t = translations[lang];
   const c = ui[lang];
   const me = useMyProfile(user?.email);
@@ -54,19 +53,17 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin,
   const displayName = me.name || user?.displayName || (user?.email || '').split('@')[0] || '';
   const photo = me.photoUrl || user?.photoURL || '';
 
-  // chat entry only for approved members/admins
+  // chat bookmark ALWAYS present (page + rules do the gating)
   const navItems = [
     { id: 'next-festival', label: t.nextFestival, color: 'bg-red-700 text-white' },
     { id: 'next-tour', label: t.nextTour, color: 'bg-amber-700 text-white' },
     { id: 'memories', label: t.memories, color: 'bg-emerald-800 text-white' },
     { id: 'community', label: t.community, color: 'bg-indigo-900 text-white' },
-    ...(canChat ? [{ id: 'chat', label: c.chat, color: 'bg-teal-700 text-white' }] : []),
+    { id: 'chat', label: c.chat, color: 'bg-teal-700 text-white' },
     { id: 'targets', label: t.targets, color: 'bg-purple-900 text-white' },
     { id: 'about', label: t.about, color: 'bg-stone-800 text-white' },
     { id: 'wish-wall', label: t.wishWall, color: 'bg-amber-900 text-white' },
   ];
-
-  const visibleTabs = canChat ? TABS : TABS.filter((x) => x.id !== 'chat');
 
   const moreLabels: Record<string, string> = { targets: t.targets, about: t.about, 'wish-wall': t.wishWall };
 
@@ -139,10 +136,10 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin,
         )}
       </div>
 
-      {/* Mobile bottom tabs — 6 cols only when chat is visible */}
+      {/* Mobile bottom tabs — always 6 cols (chat tab always present) */}
       <nav aria-label="Sections" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF5]/95 backdrop-blur-md border-t-2 border-[#B8252A] shadow-2xl pb-[env(safe-area-inset-bottom)]">
-        <ul className={canChat ? 'grid grid-cols-6' : 'grid grid-cols-5'}>
-          {visibleTabs.map(({ id, Icon, short }) => {
+        <ul className="grid grid-cols-6">
+          {TABS.map(({ id, Icon, short }) => {
             const isActive = active === id;
             return (
               <li key={id}>
