@@ -141,8 +141,6 @@ function MainApp() {
       <Hero3DCanvas
         lang={lang}
         onExploreClick={() => scrollToSection('memories')}
-        onMemoriesClick={() => scrollToSection('memories')}
-        onFestivalClick={() => scrollToSection('next-festival')}
       />
 
       <FestivalSection
