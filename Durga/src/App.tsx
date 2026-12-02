@@ -14,19 +14,21 @@ import { FestivalSection } from './components/FestivalSection';
 import { TourSection } from './components/TourSection';
 import { MemoriesSection } from './components/MemoriesSection';
 import { CommunitySection } from './components/CommunitySection';
-import { GroupChatSection } from './components/GroupChatSection'; // ← NEW
 import { TargetsSection } from './components/TargetsSection';
 import { AboutSection } from './components/AboutSection';
 import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
 import { ProfileModal } from './components/ProfileModal';
 import { Footer } from './components/Footer';
-import { MessageCircle } from 'lucide-react'; // ← for the hero chat bubble
+import { StandaloneChat } from './components/StandaloneChat'; // ← NEW
+import { useChatAccess, CHAT_URL } from './lib/chatAccess';    // ← NEW
+import { MessageCircle } from 'lucide-react';
 
 handleGoogleRedirect();
 
 function MainApp() {
   const { user, isAdmin } = useAuth();
+  const { allowed: canChat } = useChatAccess(); // ← gate the floating button
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -40,8 +42,7 @@ function MainApp() {
   const [settings, setSettings] = useState<any>(null);
 
   const scrollToSection = useCallback((sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    el?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
   const loadAllData = useCallback(async () => {
@@ -54,11 +55,9 @@ function MainApp() {
           getDocs(collection(db, 'members')).catch(() => null),
           getDocs(collection(db, 'targets')).catch(() => null),
           getDocs(query(collection(db, 'wishes'), orderBy('createdAt', 'desc'))).catch(() =>
-            getDocs(collection(db, 'wishes')).catch(() => null)
-          ),
+            getDocs(collection(db, 'wishes')).catch(() => null)),
           getDoc(doc(db, 'settings', 'site')).catch(() => null),
         ]);
-
       if (festSnap?.exists()) setFestival({ id: festSnap.id, ...festSnap.data() });
       if (tourSnap?.exists()) setTour({ id: tourSnap.id, ...tourSnap.data() });
       if (albumSnap) setAlbums(albumSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
@@ -66,26 +65,18 @@ function MainApp() {
       if (tgtSnap) setTargets(tgtSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       if (wishSnap) setWishes(wishSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       if (setSnap?.exists()) setSettings({ id: setSnap.id, ...setSnap.data() });
-    } catch (err) {
-      console.error('Data load error:', err);
-    }
+    } catch (err) { console.error('Data load error:', err); }
   }, []);
 
   useEffect(() => { loadAllData(); }, [loadAllData]);
 
   const openPanel = () => { setIsProfileOpen(false); setIsAdminOpen(true); };
-  const openProfile = () => {
-    if (!user) { openPanel(); return; }
-    setIsAdminOpen(false); setIsProfileOpen(true);
-  };
+  const openProfile = () => { if (!user) { openPanel(); return; } setIsAdminOpen(false); setIsProfileOpen(true); };
 
   const handlePostWish = async (name: string, message: string, color: string) => {
     if (!user) { openPanel(); throw new Error('Please sign in with Google or Gmail first to post a wish.'); }
-    const docRef = await addDoc(collection(db, 'wishes'), {
-      name, message, color, authorEmail: user.email || '', createdAt: serverTimestamp(),
-    });
-    const newWish = { id: docRef.id, name, message, color, authorEmail: user.email || '' };
-    setWishes((prev) => [newWish, ...prev]);
+    const docRef = await addDoc(collection(db, 'wishes'), { name, message, color, authorEmail: user.email || '', createdAt: serverTimestamp() });
+    setWishes((prev) => [{ id: docRef.id, name, message, color, authorEmail: user.email || '' }, ...prev]);
   };
 
   const handleDeleteWish = async (id: string | number) => {
@@ -106,38 +97,27 @@ function MainApp() {
   return (
     <div className="min-h-screen paper-texture text-[#2C1810]">
       <IntroSequence lang={lang} />
-
-      <Navbar
-        lang={lang}
-        onToggleLang={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
-        onOpenAdmin={openPanel}
-        onOpenProfile={openProfile}
-      />
-
+      <Navbar lang={lang} onToggleLang={() => setLang((p) => (p === 'bn' ? 'en' : 'bn'))} onOpenAdmin={openPanel} onOpenProfile={openProfile} />
       <AudioControl lang={lang} />
 
-      {/* Hero wrapped in a relative container so the chat bubble (your desktop circle)
-          sits INSIDE the hero and scrolls away with it — no overlap on other sections.
-          Tweak top/left % to nudge it exactly onto your circle. */}
       <div className="relative">
         <Hero3DCanvas lang={lang} onExploreClick={() => scrollToSection('memories')} />
 
-        {/* Desktop-only floating chat bubble (hidden on mobile — mobile uses the bottom tab) */}
-        <button
-          type="button"
-          onClick={() => scrollToSection('chat')}
-          aria-label={lang === 'bn' ? 'চ্যাট' : 'Chat'}
-          className="hidden lg:flex absolute left-[14%] top-[68%] z-30 items-center gap-2
-                     bg-[#FFFDF5] border-2 border-[#B8252A] rounded-2xl px-4 py-3
-                     text-[#B8252A] font-bold shadow-[0_8px_20px_rgba(44,24,16,0.18)]
-                     hover:bg-red-50 hover:-translate-y-0.5 transition-all cursor-pointer animate-float-slow"
-        >
-          <span className="relative">
-            <MessageCircle className="w-6 h-6" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-[#FFFDF5]" />
-          </span>
-          <span className="font-handwriting text-lg leading-none">{lang === 'bn' ? 'চ্যাট' : 'Chat'}</span>
-        </button>
+        {/* Floating chat bubble — ONLY approved members/admins, opens /chat in a new tab */}
+        {canChat && (
+          <a href={CHAT_URL} target="_blank" rel="noopener noreferrer"
+            aria-label={lang === 'bn' ? 'চ্যাট' : 'Chat'}
+            className="hidden lg:flex absolute left-[14%] top-[68%] z-30 items-center gap-2
+                       bg-[#FFFDF5] border-2 border-[#B8252A] rounded-2xl px-4 py-3
+                       text-[#B8252A] font-bold shadow-[0_8px_20px_rgba(44,24,16,0.18)]
+                       hover:bg-red-50 hover:-translate-y-0.5 transition-all cursor-pointer animate-float-slow">
+            <span className="relative">
+              <MessageCircle className="w-6 h-6" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-[#FFFDF5]" />
+            </span>
+            <span className="font-handwriting text-lg leading-none">{lang === 'bn' ? 'চ্যাট' : 'Chat'}</span>
+          </a>
+        )}
       </div>
 
       <FestivalSection festival={festival} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
@@ -145,8 +125,7 @@ function MainApp() {
       <MemoriesSection albums={albums} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
       <CommunitySection lang={lang} onRequestLogin={openPanel} />
 
-      {/* ← NEW chat section */}
-      <GroupChatSection lang={lang} onRequireLogin={openPanel} />
+      {/* ← chat section REMOVED from the homepage */}
 
       <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
       <AboutSection settings={settings} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
@@ -155,32 +134,25 @@ function MainApp() {
         <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
         {!user && (
           <div className="max-w-5xl mx-auto px-4 pb-6 -mt-2 flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs">
-            <span className="font-semibold text-stone-800">
-              Viewing only — sign in with Google or Gmail to write wishes or update items.
-            </span>
-            <button type="button" onClick={openPanel}
-              className="px-3 py-1.5 bg-[#991B1B] text-white font-bold rounded hover:bg-red-900 cursor-pointer">
-              Login to Write
-            </button>
+            <span className="font-semibold text-stone-800">Viewing only — sign in with Google or Gmail to write wishes or update items.</span>
+            <button type="button" onClick={openPanel} className="px-3 py-1.5 bg-[#991B1B] text-white font-bold rounded hover:bg-red-900 cursor-pointer">Login to Write</button>
           </div>
         )}
       </div>
 
       <Footer lang={lang} />
-
-      <AdminModal isOpen={isAdminOpen} initialView="panel" onClose={() => setIsAdminOpen(false)}
-        onOpenProfile={openProfile} festival={festival} tour={tour} albums={albums}
-        members={members} targets={targets} settings={settings} onRefreshData={loadAllData} />
-
+      <AdminModal isOpen={isAdminOpen} initialView="panel" onClose={() => setIsAdminOpen(false)} onOpenProfile={openProfile}
+        festival={festival} tour={tour} albums={albums} members={members} targets={targets} settings={settings} onRefreshData={loadAllData} />
       <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} onOpenAdminPanel={openPanel} />
     </div>
   );
 }
 
 export default function App() {
-  return (
-    <AuthProvider>
-      <MainApp />
-    </AuthProvider>
-  );
+  // /chat (or #/chat) renders the standalone chat page instead of the scrapbook
+  const isChatRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/chat' || window.location.hash === '#/chat');
+
+  return <AuthProvider>{isChatRoute ? <StandaloneChat /> : <MainApp />}</AuthProvider>;
 }
