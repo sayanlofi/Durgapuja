@@ -1,6 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { handleGoogleRedirect } from './lib/googleAuth';
+import { db } from './lib/firebase';
+import {
+  doc,
+  getDoc,
+  getDocs,
+  collection,
+  addDoc,
+  deleteDoc,
+  updateDoc,
+  query,
+  orderBy,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { Navbar } from './components/Navbar';
 import { AudioControl } from './components/AudioControl';
 import { IntroSequence } from './components/IntroSequence';
@@ -15,7 +28,6 @@ import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
 import { Footer } from './components/Footer';
 
-
 // Call handleGoogleRedirect synchronously on startup
 handleGoogleRedirect();
 
@@ -24,7 +36,6 @@ function MainApp() {
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
 
-  // Backend state
   const [festival, setFestival] = useState<any>(null);
   const [tour, setTour] = useState<any>(null);
   const [albums, setAlbums] = useState<any[]>([]);
@@ -33,95 +44,95 @@ function MainApp() {
   const [wishes, setWishes] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
 
-  // Fetch all backend data
-  const loadAllData = async () => {
+  const loadAllData = useCallback(async () => {
     try {
-      const [festRes, tourRes, albumRes, memRes, tgtRes, wishRes, setRes] = await Promise.all([
-        fetch('/api/festivals').then(r => r.json()).catch(() => null),
-        fetch('/api/tours').then(r => r.json()).catch(() => null),
-        fetch('/api/albums').then(r => r.json()).catch(() => []),
-        fetch('/api/members').then(r => r.json()).catch(() => []),
-        fetch('/api/targets').then(r => r.json()).catch(() => []),
-        fetch('/api/wishes').then(r => r.json()).catch(() => []),
-        fetch('/api/settings').then(r => r.json()).catch(() => null)
-      ]);
+      const [festSnap, tourSnap, albumSnap, memSnap, tgtSnap, wishSnap, setSnap] =
+        await Promise.all([
+          getDoc(doc(db, 'festivals', 'next')).catch(() => null),
+          getDoc(doc(db, 'tours', 'next')).catch(() => null),
+          getDocs(collection(db, 'albums')).catch(() => null),
+          getDocs(collection(db, 'members')).catch(() => null),
+          getDocs(collection(db, 'targets')).catch(() => null),
+          getDocs(query(collection(db, 'wishes'), orderBy('createdAt', 'desc'))).catch(() =>
+            getDocs(collection(db, 'wishes')).catch(() => null)
+          ),
+          getDoc(doc(db, 'settings', 'site')).catch(() => null),
+        ]);
 
-      if (festRes) setFestival(festRes);
-      if (tourRes) setTour(tourRes);
-      if (Array.isArray(albumRes)) setAlbums(albumRes);
-      if (Array.isArray(memRes)) setMembers(memRes);
-      if (Array.isArray(tgtRes)) setTargets(tgtRes);
-      if (Array.isArray(wishRes)) setWishes(wishRes);
-      if (setRes) setSettings(setRes);
+      if (festSnap?.exists()) {
+        setFestival({ id: festSnap.id, ...festSnap.data() });
+      }
+      if (tourSnap?.exists()) {
+        setTour({ id: tourSnap.id, ...tourSnap.data() });
+      }
+      if (albumSnap) {
+        setAlbums(albumSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+      if (memSnap) {
+        setMembers(memSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+      if (tgtSnap) {
+        setTargets(tgtSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+      if (wishSnap) {
+        setWishes(wishSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+      if (setSnap?.exists()) {
+        setSettings({ id: setSnap.id, ...setSnap.data() });
+      }
     } catch (err) {
       console.error('Data load error:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadAllData();
-  }, []);
+  }, [loadAllData]);
 
-  // Submit wish handler
   const handlePostWish = async (name: string, message: string, color: string) => {
-    const res = await fetch('/api/wishes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, message, color })
+    const docRef = await addDoc(collection(db, 'wishes'), {
+      name,
+      message,
+      color,
+      createdAt: serverTimestamp(),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Failed to post wish');
-    }
-    const newWish = await res.json();
-    setWishes(prev => [newWish, ...prev]);
+    const newWish = { id: docRef.id, name, message, color };
+    setWishes((prev) => [newWish, ...prev]);
   };
 
-  // Delete wish handler (admin)
-  const handleDeleteWish = async (id: number) => {
-    const res = await fetch('/api/wishes', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id })
-    });
-    if (res.ok) {
-      setWishes(prev => prev.filter(w => w.id !== id));
-    }
+  const handleDeleteWish = async (id: string | number) => {
+    await deleteDoc(doc(db, 'wishes', String(id)));
+    setWishes((prev) => prev.filter((w) => String(w.id) !== String(id)));
   };
 
-  // Toggle target done state
   const handleToggleTargetDone = async (target: any) => {
     const updatedDone = !target.done;
-    const res = await fetch('/api/targets', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...target,
-        done: updatedDone,
-        done_date: updatedDone ? new Date().toISOString().split('T')[0] : ''
-      })
+    const doneDate = updatedDone ? new Date().toISOString().split('T')[0] : '';
+    await updateDoc(doc(db, 'targets', String(target.id)), {
+      done: updatedDone,
+      done_date: doneDate,
     });
-    if (res.ok) {
-      setTargets(prev => prev.map(t => t.id === target.id ? { ...t, done: updatedDone } : t));
-    }
+    setTargets((prev) =>
+      prev.map((t) =>
+        String(t.id) === String(target.id)
+          ? { ...t, done: updatedDone, done_date: doneDate }
+          : t
+      )
+    );
   };
 
   return (
-      <div className="min-h-screen paper-texture text-[#2C1810]">
-      {/* Opening film: plays by itself, once per session */}
+    <div className="min-h-screen paper-texture text-[#2C1810]">
       <IntroSequence lang={lang} />
 
-      {/* Edge Diary Bookmarks & Floating Controls */}
       <Navbar
         lang={lang}
-        onToggleLang={() => setLang(prev => prev === 'bn' ? 'en' : 'bn')}
+        onToggleLang={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
         onOpenAdmin={() => setIsAdminOpen(true)}
       />
 
-      {/* Audio Synthesizer Controls */}
       <AudioControl lang={lang} />
 
-      {/* Hero Section */}
       <Hero3DCanvas
         lang={lang}
         onExploreClick={() => {
@@ -130,7 +141,6 @@ function MainApp() {
         }}
       />
 
-      {/* Section 1: Next Festival */}
       <FestivalSection
         festival={festival}
         lang={lang}
@@ -138,7 +148,6 @@ function MainApp() {
         onEdit={() => setIsAdminOpen(true)}
       />
 
-      {/* Section 2: Next Tour */}
       <TourSection
         tour={tour}
         lang={lang}
@@ -146,7 +155,6 @@ function MainApp() {
         onEdit={() => setIsAdminOpen(true)}
       />
 
-      {/* Section 3: Our Memories */}
       <MemoriesSection
         albums={albums}
         lang={lang}
@@ -154,7 +162,6 @@ function MainApp() {
         onEdit={() => setIsAdminOpen(true)}
       />
 
-      {/* Section 4: Our Community */}
       <CommunitySection
         members={members}
         lang={lang}
@@ -162,7 +169,6 @@ function MainApp() {
         onEdit={() => setIsAdminOpen(true)}
       />
 
-      {/* Section 5: Next Target */}
       <TargetsSection
         targets={targets}
         lang={lang}
@@ -171,7 +177,6 @@ function MainApp() {
         onToggleDone={handleToggleTargetDone}
       />
 
-      {/* Section 6: About */}
       <AboutSection
         settings={settings}
         lang={lang}
@@ -179,7 +184,6 @@ function MainApp() {
         onEdit={() => setIsAdminOpen(true)}
       />
 
-      {/* Section 7: Wish Wall */}
       <WishWallSection
         wishes={wishes}
         lang={lang}
@@ -188,10 +192,8 @@ function MainApp() {
         onDeleteWish={handleDeleteWish}
       />
 
-      {/* Footer */}
       <Footer lang={lang} />
 
-      {/* Admin Suite Modal */}
       <AdminModal
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}
