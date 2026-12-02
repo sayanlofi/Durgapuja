@@ -130,7 +130,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   targets,
   onRefreshData,
 }) => {
-  const { user, isAdmin, loading, familyStatus, signOut, refreshStatus } = useAuth();
+  const { user, isAdmin, isApproved, loading, familyStatus, signOut, refreshStatus, requestAgain } =
+    useAuth();
 
   const [loginRole, setLoginRole] = useState<'family' | 'admin'>('family');
   const [activeTab, setActiveTab] = useState<TabId>('festival');
@@ -345,6 +346,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
+  const handleRequestAgain = async () => {
+    setAuthLoading(true);
+    try {
+      await requestAgain();
+      showToast('Request sent again!');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not send the request', 'error');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   // ---------- Family approval (admin) ----------
   const handleAddApprovedFamily = async () => {
     const cleanEmail = newFamilyEntry.email.trim().toLowerCase();
@@ -551,15 +564,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     familyStatus === 'approved'
       ? 'Family Member Approved'
       : familyStatus === 'rejected'
-      ? 'Family Access Not Approved'
+      ? 'Request Not Approved'
       : 'Waiting for Admin Approval';
 
   const waitingText =
     familyStatus === 'approved'
-      ? ' You are approved and can write in Our Family and the Wish Wall.'
+      ? ' You are approved. You can open your profile now.'
       : familyStatus === 'rejected'
-      ? ' Your request was declined by the Admin.'
-      : ' Your request has been sent to the Admin for approval.';
+      ? ' The Admin did not approve your request this time. You can send it again.'
+      : ' Your request has been sent. Please wait until the Admin approves it.';
 
   return (
     <div
@@ -591,7 +604,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <div className="flex items-center gap-2">
             {user && (
               <>
-                {onOpenProfile && (
+                {onOpenProfile && isApproved && (
                   <button
                     type="button"
                     onClick={onOpenProfile}
@@ -750,7 +763,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   {waitingText}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {onOpenProfile && (
+                  {familyStatus === 'approved' && onOpenProfile && (
                     <button
                       type="button"
                       onClick={onOpenProfile}
@@ -759,13 +772,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       My Profile
                     </button>
                   )}
-                  {familyStatus !== 'approved' && (
+                  {familyStatus === 'pending' && (
                     <button
                       type="button"
                       onClick={refreshStatus}
                       className="px-3.5 py-1.5 bg-white border border-amber-300 text-stone-900 font-bold text-xs rounded shadow-sm hover:bg-amber-50 cursor-pointer"
                     >
                       Check again
+                    </button>
+                  )}
+                  {familyStatus === 'rejected' && (
+                    <button
+                      type="button"
+                      onClick={handleRequestAgain}
+                      disabled={authLoading}
+                      className="px-3.5 py-1.5 bg-emerald-700 text-white font-bold text-xs rounded shadow hover:bg-emerald-800 cursor-pointer disabled:opacity-60"
+                    >
+                      {authLoading ? 'Sending...' : 'Request again'}
                     </button>
                   )}
                   <button
