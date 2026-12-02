@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { translations } from '../lib/translations';
 import { BookMarked, Globe, Lock, LogOut, Sparkles } from 'lucide-react';
@@ -51,21 +51,33 @@ export const Navbar: React.FC<NavbarProps> = ({ lang, onToggleLang, onOpenAdmin 
           <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
         </button>
 
-        {/* Admin Login / Edit Controls (only real admins see "Admin Active") */}
+        {/* Admin Login / Open Panel Controls (only real admins see "Admin Active") */}
         {isAdmin ? (
-          <div className="flex items-center gap-2 bg-[#B8252A] text-white px-3 py-1.5 rounded-full shadow-md text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin" />
-            <span>Admin Active</span>
+          <div className="flex items-center gap-1.5 bg-[#B8252A] text-white px-2.5 py-1 rounded-full shadow-md text-xs font-bold">
             <button
-              onClick={signOut}
+              type="button"
+              onClick={onOpenAdmin}
+              title="Open Admin Panel"
+              className="flex items-center gap-1.5 px-1 py-0.5 hover:text-amber-200 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin" />
+              <span>Admin Active</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                signOut();
+              }}
               title={t.logout}
-              className="ml-1 p-1 hover:bg-white/20 rounded-full"
+              className="p-1 hover:bg-white/20 rounded-full transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         ) : (
           <button
+            type="button"
             onClick={onOpenAdmin}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF5]/90 text-stone-700 border border-stone-300 rounded-full shadow-sm hover:border-[#B8252A] hover:text-[#B8252A] transition-all text-xs font-semibold"
           >
