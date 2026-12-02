@@ -114,7 +114,7 @@ function MainApp() {
         {canChat && (
           <a href={CHAT_URL} target="_blank" rel="noopener noreferrer"
             aria-label={lang === 'bn' ? 'চ্যাট' : 'Chat'}
-           className="hidden lg:flex absolute left-[26%] top-[52%] z-30 items-center gap-2 ..."
+            className="hidden lg:flex absolute left-[14%] top-[68%] z-30 items-center gap-2
                        bg-[#FFFDF5] border-2 border-[#B8252A] rounded-2xl px-4 py-3
                        text-[#B8252A] font-bold shadow-[0_8px_20px_rgba(44,24,16,0.18)]
                        hover:bg-red-50 hover:-translate-y-0.5 transition-all cursor-pointer animate-float-slow">
