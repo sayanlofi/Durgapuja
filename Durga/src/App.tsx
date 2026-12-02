@@ -44,6 +44,11 @@ function MainApp() {
   const [wishes, setWishes] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
 
+  const scrollToSection = useCallback((sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    el?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   const loadAllData = useCallback(async () => {
     try {
       const [festSnap, tourSnap, albumSnap, memSnap, tgtSnap, wishSnap, setSnap] =
@@ -135,10 +140,9 @@ function MainApp() {
 
       <Hero3DCanvas
         lang={lang}
-        onExploreClick={() => {
-          const el = document.getElementById('next-festival');
-          el?.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onExploreClick={() => scrollToSection('memories')}
+        onMemoriesClick={() => scrollToSection('memories')}
+        onFestivalClick={() => scrollToSection('next-festival')}
       />
 
       <FestivalSection
@@ -216,3 +220,6 @@ export default function App() {
     </AuthProvider>
   );
 }
+```[cite: 17, 18]
+
+If `Hero3DCanvas.tsx` has its own click handler on the **Open Memories Diary** button, paste `Hero3DCanvas.tsx` and I'll wire its button directly to `#memories`[cite: 17, 18].
