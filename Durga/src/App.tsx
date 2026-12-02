@@ -220,6 +220,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-```[cite: 17, 18]
-
-If `Hero3DCanvas.tsx` has its own click handler on the **Open Memories Diary** button, paste `Hero3DCanvas.tsx` and I'll wire its button directly to `#memories`[cite: 17, 18].
