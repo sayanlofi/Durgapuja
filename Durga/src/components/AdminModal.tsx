@@ -20,6 +20,12 @@ interface RoutePointInput {
   lng?: number;
 }
 
+interface ScheduleItemInput {
+  time: string;
+  title: string;
+  desc: string;
+}
+
 interface AdminModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -38,6 +44,34 @@ const DEFAULT_ROUTE_POINTS: RoutePointInput[] = [
   { place: 'Kurseong Tea Estate', day: 'Day 2 Stay' },
   { place: 'Darjeeling Mall', day: 'Day 3-4 Stay' },
   { place: 'Mirik Lake', day: 'Day 5 Excursion' },
+];
+
+const DEFAULT_SCHEDULE: ScheduleItemInput[] = [
+  {
+    time: 'Oct 18 • Sasthi (08:30 AM)',
+    title: 'Bodhon & Kalparambha',
+    desc: 'Pandal Inauguration, Chokshu Daan & Sasthi Bodhon worship.',
+  },
+  {
+    time: 'Oct 19 • Saptami (01:30 PM)',
+    title: 'Ananda Mela & Mahaprasad Bhog',
+    desc: 'Homemade sweet distribution, Khichuri Bhog, and cultural stalls.',
+  },
+  {
+    time: 'Oct 20 • Ashtami (06:45 PM)',
+    title: 'Sandhi Puja & Dhunuchi Naach',
+    desc: 'Lighting 108 Diyas, traditional Dhunuchi dance competition accompanied by live Dhak.',
+  },
+  {
+    time: 'Oct 21 • Nabami (08:00 PM)',
+    title: 'Grand Cultural Night',
+    desc: 'Drama by club youth, Rabindra Sangeet, and family musical chorus.',
+  },
+  {
+    time: 'Oct 22 • Dashami (05:00 PM)',
+    title: 'Sindoor Khela & Visarjan',
+    desc: 'Shubho Bijoya greetings, Sindoor Khela by club ladies, and emotional immersion procession.',
+  },
 ];
 
 export const AdminModal: React.FC<AdminModalProps> = ({
@@ -65,7 +99,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [toastMsg, setToastMsg] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
-  const [festForm, setFestForm] = useState({
+  const [festForm, setFestForm] = useState<{
+    id: string;
+    name: string;
+    tagline: string;
+    date: string;
+    target_date: string;
+    venue: string;
+    description: string;
+    schedule: ScheduleItemInput[];
+    images: string[];
+  }>({
     id: festival?.id || 'next',
     name: festival?.name || 'Maha Durga Puja 2026',
     tagline: festival?.tagline || 'Maa Aschhen... Anandame Katu Amader Dingouli',
@@ -73,7 +117,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     target_date: festival?.target_date || '2026-10-18T00:00:00',
     venue: festival?.venue || 'Durga Bari Ground, Salt Lake, Kolkata',
     description: festival?.description || '',
+    schedule:
+      Array.isArray(festival?.schedule) && festival.schedule.length > 0
+        ? festival.schedule
+        : DEFAULT_SCHEDULE,
     images: festival?.images || ['/images/durga_puja.jpg'],
+  });
+
+  const [newScheduleItem, setNewScheduleItem] = useState<ScheduleItemInput>({
+    time: '',
+    title: '',
+    desc: '',
   });
 
   const [tourForm, setTourForm] = useState<{
@@ -138,6 +192,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         target_date: festival.target_date ?? prev.target_date,
         venue: festival.venue ?? prev.venue,
         description: festival.description ?? prev.description,
+        schedule:
+          Array.isArray(festival.schedule) && festival.schedule.length > 0
+            ? festival.schedule
+            : prev.schedule,
         images: festival.images ?? prev.images,
       }));
     }
@@ -217,19 +275,57 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
+  const handleAddScheduleItem = () => {
+    if (!newScheduleItem.title.trim()) return;
+    setFestForm((prev) => ({
+      ...prev,
+      schedule: [
+        ...prev.schedule,
+        {
+          time: newScheduleItem.time.trim() || 'Scheduled Time',
+          title: newScheduleItem.title.trim(),
+          desc: newScheduleItem.desc.trim(),
+        },
+      ],
+    }));
+    setNewScheduleItem({ time: '', title: '', desc: '' });
+  };
+
+  const handleUpdateScheduleItem = (
+    index: number,
+    field: 'time' | 'title' | 'desc',
+    value: string
+  ) => {
+    setFestForm((prev) => ({
+      ...prev,
+      schedule: prev.schedule.map((item, i) =>
+        i === index ? { ...item, [field]: value } : item
+      ),
+    }));
+  };
+
+  const handleRemoveScheduleItem = (index: number) => {
+    setFestForm((prev) => ({
+      ...prev,
+      schedule: prev.schedule.filter((_, i) => i !== index),
+    }));
+  };
+
   const handleSaveFestival = async () => {
     try {
       const docId = String(festForm.id || 'next');
+      const cleanedSchedule = festForm.schedule.filter((item) => item.title.trim().length > 0);
       await setDoc(
         doc(db, 'festivals', docId),
         {
           ...festForm,
           id: docId,
+          schedule: cleanedSchedule,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
       );
-      showToast('Next Festival updated!');
+      showToast('Next Festival & Utsav er Somoy Suchi updated!');
       onRefreshData();
     } catch (err: any) {
       showToast(err.message || 'Failed to update festival details', 'error');
@@ -387,7 +483,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="relative bg-[#FFFDF5] w-full max-w-3xl max-h-[90vh] rounded-xl border-4 border-[#B8252A] shadow-2xl overflow-hidden flex flex-col"
       >
-        {/* Main Modal Faded Maa Durga Backdrop */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center opacity-25"
@@ -398,7 +493,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           className="pointer-events-none absolute inset-0 z-0 bg-[#FFFDF5]/55"
         />
 
-        {/* Top Header */}
         <div className="relative z-20 bg-[#B8252A] text-white px-5 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold font-serif-title text-lg sm:text-xl">
             <Lock className="w-5 h-5 text-amber-300" />
@@ -439,7 +533,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           </div>
         )}
 
-        {/* Scrollable Body */}
         <div className="relative z-10 p-4 sm:p-5 overflow-y-auto flex-1">
           {loading ? (
             <div className="py-12 text-center text-sm font-bold text-stone-700">
@@ -621,7 +714,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         Description
                       </label>
                       <textarea
-                        rows={3}
+                        rows={2}
                         value={festForm.description}
                         onChange={(e) => setFestForm({ ...festForm, description: e.target.value })}
                         className="w-full px-3 py-1.5 border rounded text-xs text-stone-900 bg-white/95"
@@ -644,6 +737,106 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         placeholder="/images/durga_puja.jpg"
                         className="w-full px-3 py-1.5 border rounded text-xs text-stone-900 bg-white/95"
                       />
+                    </div>
+
+                    {/* Utsav er Somoy Suchi (Festival Schedule) Editor */}
+                    <div className="bg-amber-50/90 p-3 rounded-lg border border-amber-300 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-bold text-xs text-amber-950 uppercase tracking-wider">
+                          Utsav er Somoy Suchi (উৎসবের সময়সূচী)
+                        </h4>
+                        <span className="text-[11px] font-semibold text-amber-800">
+                          {festForm.schedule.length} events
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Time / Day (e.g., Oct 20 • Ashtami)"
+                          value={newScheduleItem.time}
+                          onChange={(e) =>
+                            setNewScheduleItem({ ...newScheduleItem, time: e.target.value })
+                          }
+                          className="sm:col-span-4 px-2.5 py-1.5 border rounded text-xs bg-white text-stone-900"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Event Title (e.g., Sandhi Puja)"
+                          value={newScheduleItem.title}
+                          onChange={(e) =>
+                            setNewScheduleItem({ ...newScheduleItem, title: e.target.value })
+                          }
+                          className="sm:col-span-3 px-2.5 py-1.5 border rounded text-xs bg-white text-stone-900"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Short description..."
+                          value={newScheduleItem.desc}
+                          onChange={(e) =>
+                            setNewScheduleItem({ ...newScheduleItem, desc: e.target.value })
+                          }
+                          className="sm:col-span-3 px-2.5 py-1.5 border rounded text-xs bg-white text-stone-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddScheduleItem}
+                          className="sm:col-span-2 px-2.5 py-1.5 bg-[#B8252A] text-white font-bold text-xs rounded hover:bg-red-800 flex items-center justify-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                        {festForm.schedule.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="bg-white/95 p-2 rounded border border-amber-200 space-y-1.5"
+                          >
+                            <div className="grid grid-cols-12 gap-1.5 items-center">
+                              <span className="col-span-1 text-[11px] font-bold text-[#B8252A] text-center">
+                                #{idx + 1}
+                              </span>
+                              <input
+                                type="text"
+                                value={item.time}
+                                onChange={(e) =>
+                                  handleUpdateScheduleItem(idx, 'time', e.target.value)
+                                }
+                                placeholder="Time / Day"
+                                className="col-span-5 px-2 py-1 border rounded text-xs text-stone-900 bg-white"
+                              />
+                              <input
+                                type="text"
+                                value={item.title}
+                                onChange={(e) =>
+                                  handleUpdateScheduleItem(idx, 'title', e.target.value)
+                                }
+                                placeholder="Event title"
+                                className="col-span-5 px-2 py-1 border rounded text-xs text-stone-900 bg-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveScheduleItem(idx)}
+                                className="col-span-1 text-red-700 hover:text-red-900 flex items-center justify-center p-1"
+                                title="Remove schedule item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              value={item.desc}
+                              onChange={(e) =>
+                                handleUpdateScheduleItem(idx, 'desc', e.target.value)
+                              }
+                              placeholder="Event description..."
+                              className="w-full px-2 py-1 border rounded text-xs text-stone-900 bg-white"
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     <button
