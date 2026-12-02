@@ -11,7 +11,17 @@ import {
   collection,
   serverTimestamp,
 } from 'firebase/firestore';
-import { X, Lock, Save, Plus, Trash2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
+import {
+  X,
+  Lock,
+  Save,
+  Plus,
+  Trash2,
+  Users,
+  LogOut,
+  ShieldAlert,
+  Mail,
+} from 'lucide-react';
 
 interface RoutePointInput {
   place: string;
@@ -74,6 +84,11 @@ const DEFAULT_SCHEDULE: ScheduleItemInput[] = [
   },
 ];
 
+const isValidGmailAddress = (rawEmail: string): boolean => {
+  const normalized = rawEmail.trim().toLowerCase();
+  return /^[a-z0-9._%+-]+@gmail\.com$/.test(normalized);
+};
+
 export const AdminModal: React.FC<AdminModalProps> = ({
   isOpen,
   onClose,
@@ -87,8 +102,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 }) => {
   const { user, isAdmin, loading, signOut } = useAuth();
 
+  const [loginRole, setLoginRole] = useState<'family' | 'admin'>('admin');
+  const [familyAccessGranted, setFamilyAccessGranted] = useState(false);
+
   const [activeTab, setActiveTab] = useState<
-    'login' | 'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'
+    'festival' | 'tour' | 'albums' | 'members' | 'targets' | 'settings'
   >('festival');
 
   const [email, setEmail] = useState('');
@@ -247,16 +265,31 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setTimeout(() => setToastMsg(''), 4000);
   };
 
-  const handleEmailAuth = async (e: React.FormEvent) => {
+  const handleGmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthLoading(true);
     setAuthError('');
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!isValidGmailAddress(trimmedEmail)) {
+      setAuthError('Only @gmail.com Google accounts are allowed.');
+      return;
+    }
+
+    setAuthLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      showToast('Signed in! Opening admin panel...');
-      setActiveTab('festival');
+      await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      if (loginRole === 'family') {
+        localStorage.setItem('durgabari_login_mode', 'family');
+        setFamilyAccessGranted(true);
+        showToast('Signed in with Gmail for Family access!');
+        onClose();
+      } else {
+        localStorage.setItem('durgabari_login_mode', 'admin');
+        showToast('Signed in! Opening admin panel...');
+        setActiveTab('festival');
+      }
     } catch (err: any) {
-      setAuthError(err.message || 'Invalid credentials');
+      setAuthError(err.message || 'Invalid Gmail credentials');
     } finally {
       setAuthLoading(false);
     }
@@ -266,8 +299,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setAuthLoading(true);
     setAuthError('');
     try {
-      await signInWithGoogle('Durga Bari');
-      setActiveTab('festival');
+      const result: any = await signInWithGoogle('Durga Bari');
+      const signedInEmail = result?.user?.email || '';
+      if (signedInEmail && !isValidGmailAddress(signedInEmail)) {
+        await signOut();
+        setAuthError('Only @gmail.com accounts are allowed.');
+        return;
+      }
+
+      if (loginRole === 'family') {
+        localStorage.setItem('durgabari_login_mode', 'family');
+        setFamilyAccessGranted(true);
+        showToast('Signed in with Google for Family access!');
+        onClose();
+      } else {
+        localStorage.setItem('durgabari_login_mode', 'admin');
+        setActiveTab('festival');
+      }
     } catch (err: any) {
       setAuthError(err.message || 'Google sign-in failed');
     } finally {
@@ -496,17 +544,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         <div className="relative z-20 bg-[#B8252A] text-white px-5 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold font-serif-title text-lg sm:text-xl">
             <Lock className="w-5 h-5 text-amber-300" />
-            <span>Durga Bari Admin Suite</span>
+            <span>Durga Bari Portal</span>
             {isAdmin && (
               <span className="hidden sm:inline-block px-2.5 py-0.5 bg-emerald-600 text-white text-[11px] rounded-full font-sans">
                 Admin Active
+              </span>
+            )}
+            {!isAdmin && familyAccessGranted && user && (
+              <span className="hidden sm:inline-block px-2.5 py-0.5 bg-amber-600 text-white text-[11px] rounded-full font-sans">
+                Family Member
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
             {user && (
               <button
-                onClick={signOut}
+                onClick={async () => {
+                  setFamilyAccessGranted(false);
+                  localStorage.removeItem('durgabari_login_mode');
+                  await signOut();
+                }}
                 className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded text-xs font-bold flex items-center gap-1"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -515,7 +572,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             )}
             <button
               onClick={onClose}
-              aria-label="Close admin panel"
+              aria-label="Close portal"
               className="p-1 hover:bg-white/20 rounded-full"
             >
               <X className="w-5 h-5" />
@@ -539,18 +596,49 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               Checking authorization...
             </div>
           ) : !user ? (
-            <div className={`${sectionBackdropClass} max-w-md mx-auto my-2`}>
+            <div className={`${sectionBackdropClass} max-w-md mx-auto my-1`}>
               {renderDurgaWatermark()}
-              <div className="relative z-10 py-2">
-                <div className="text-center mb-4">
-                  <div className="w-11 h-11 rounded-full bg-red-100 text-[#B8252A] flex items-center justify-center mx-auto mb-2">
-                    <KeyRound className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-xl font-serif-title font-bold text-stone-900">
-                    Authorized Admin Sign In
+              <div className="relative z-10">
+                {/* Two Split Mode Tabs: Family & Admin */}
+                <div className="grid grid-cols-2 border-b-2 border-stone-200 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginRole('family');
+                      setAuthError('');
+                    }}
+                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors ${
+                      loginRole === 'family'
+                        ? 'border-[#991B1B] text-[#991B1B]'
+                        : 'border-transparent text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Family</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginRole('admin');
+                      setAuthError('');
+                    }}
+                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors ${
+                      loginRole === 'admin'
+                        ? 'border-[#991B1B] text-[#991B1B]'
+                        : 'border-transparent text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    <Lock className="w-4 h-4" />
+                    <span>Admin</span>
+                  </button>
+                </div>
+
+                <div className="text-center mb-3">
+                  <h3 className="text-lg font-serif-title font-bold text-stone-900">
+                    {loginRole === 'family' ? 'Family Sign In' : 'Admin Sign In'}
                   </h3>
-                  <p className="text-xs text-stone-700 font-semibold mt-0.5">
-                    Sign in with an approved committee Firebase account
+                  <p className="text-xs text-stone-600 font-semibold">
+                    Google or @gmail.com account only
                   </p>
                 </div>
 
@@ -564,9 +652,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   type="button"
                   onClick={handleGoogleAuth}
                   disabled={authLoading}
-                  className="w-full py-2 bg-white/95 border-2 border-stone-300 hover:border-[#B8252A] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs mb-3"
+                  className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#991B1B] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs mb-3 flex items-center justify-center gap-2"
                 >
-                  Continue with Google
+                  <span>Continue with Google</span>
                 </button>
 
                 <div className="relative my-3 text-center">
@@ -574,41 +662,52 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     <div className="w-full border-t border-stone-300"></div>
                   </div>
                   <span className="relative bg-[#FFFDF5] px-2.5 text-[11px] text-stone-600 font-bold">
-                    OR SIGN IN WITH EMAIL
+                    OR SIGN IN WITH GMAIL
                   </span>
                 </div>
 
-                <form onSubmit={handleEmailAuth} className="space-y-3">
+                <form onSubmit={handleGmailAuth} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-800 mb-1">Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="your-approved-email@gmail.com"
-                      className="w-full px-3 py-2 border rounded bg-white/95 text-stone-900 text-xs focus:ring-2 focus:ring-red-600"
-                    />
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Gmail Address *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="yourname@gmail.com"
+                        className="w-full px-3 py-2 pr-9 border rounded bg-white text-stone-900 text-xs focus:ring-2 focus:ring-[#991B1B] focus:border-[#991B1B]"
+                      />
+                      <Mail className="w-4 h-4 text-stone-400 absolute right-2.5 top-2.5" />
+                    </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-800 mb-1">Password</label>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Password *
+                    </label>
                     <input
                       type="password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full px-3 py-2 border rounded bg-white/95 text-stone-900 text-xs focus:ring-2 focus:ring-red-600"
+                      className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-xs focus:ring-2 focus:ring-[#991B1B] focus:border-[#991B1B]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="w-full py-2 bg-[#B8252A] text-white font-bold rounded shadow hover:bg-red-800 transition-colors text-xs"
+                    className="w-full py-2.5 bg-[#991B1B] text-white font-bold rounded shadow hover:bg-red-900 transition-colors text-xs"
                   >
-                    {authLoading ? 'Signing in...' : 'Sign In'}
+                    {authLoading
+                      ? 'Signing in...'
+                      : loginRole === 'family'
+                      ? 'Login as Family'
+                      : 'Login as Admin'}
                   </button>
                 </form>
               </div>
@@ -620,16 +719,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <div className="w-11 h-11 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
-                <h3 className="text-lg font-serif-title font-bold text-stone-900">Access Denied</h3>
+                <h3 className="text-lg font-serif-title font-bold text-stone-900">
+                  {familyAccessGranted ? 'Family Account Signed In' : 'Admin Access Required'}
+                </h3>
                 <p className="text-xs text-stone-700 font-semibold">
-                  Signed in as <span className="font-bold text-stone-900">{user.email}</span>, but
-                  this account is not on the authorized Durga Bari admin list.
+                  Signed in as <span className="font-bold text-stone-900">{user.email}</span>.
+                  {familyAccessGranted
+                    ? ' You can browse Durga Bari memories, schedule, and wish wall.'
+                    : ' This Gmail account is not on the authorized Durga Bari admin list.'}
                 </p>
                 <button
-                  onClick={signOut}
-                  className="px-4 py-1.5 bg-[#B8252A] text-white font-bold text-xs rounded shadow hover:bg-red-800"
+                  onClick={async () => {
+                    setFamilyAccessGranted(false);
+                    localStorage.removeItem('durgabari_login_mode');
+                    await signOut();
+                  }}
+                  className="px-4 py-1.5 bg-[#991B1B] text-white font-bold text-xs rounded shadow hover:bg-red-900"
                 >
-                  Sign Out & Switch Account
+                  Sign Out & Switch Gmail Account
                 </button>
               </div>
             </div>
@@ -739,7 +846,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       />
                     </div>
 
-                    {/* Utsav er Somoy Suchi (Festival Schedule) Editor */}
                     <div className="bg-amber-50/90 p-3 rounded-lg border border-amber-300 space-y-2">
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-xs text-amber-950 uppercase tracking-wider">
