@@ -6,23 +6,32 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
 
-const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+/**
+ * Popup first, on phones too.
+ * The redirect flow often silently fails on phones: the browser blocks the storage the
+ * redirect needs when the site (vercel.app) and Firebase's auth domain (firebaseapp.com)
+ * are different. A popup does not have that problem. Redirect is only the fallback.
+ */
+const REDIRECT_FALLBACK_CODES = [
+  'auth/popup-blocked',
+  'auth/operation-not-supported-in-this-environment',
+];
+
+const QUIET_CODES = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
 
 export async function signInWithGoogle(_appName = 'Durga Bari') {
   try {
-    if (isMobile()) {
-      await signInWithRedirect(auth, googleProvider);
-      return null;
-    }
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
   } catch (error: any) {
-    // Fallback to redirect if popup is blocked by the browser
-    if (error?.code === 'auth/popup-blocked') {
+    if (REDIRECT_FALLBACK_CODES.includes(error?.code)) {
       await signInWithRedirect(auth, googleProvider);
       return null;
     }
-    console.error('[google-auth] Firebase sign-in failed:', error?.message || error);
+    if (QUIET_CODES.includes(error?.code)) {
+      return null; // the person simply closed the window
+    }
+    console.error('[google-auth] Firebase sign-in failed:', error?.code, error?.message || error);
     throw error;
   }
 }
@@ -32,7 +41,7 @@ export async function handleGoogleRedirect() {
     const result = await getRedirectResult(auth);
     return result?.user ?? null;
   } catch (error: any) {
-    console.error('[google-auth] Firebase redirect failed:', error?.message || error);
+    console.error('[google-auth] Firebase redirect failed:', error?.code, error?.message || error);
     return null;
   }
 }
