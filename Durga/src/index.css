@@ -185,3 +185,4 @@
 .animate-diya-glow {
   animation: pulseGlow 3s ease-in-out infinite;
 }
+@media (max-width: 1023px) { body { padding-bottom: 4.5rem; } }
