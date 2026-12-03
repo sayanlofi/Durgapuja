@@ -50,10 +50,10 @@ const BUNDLED: (string | undefined)[] = NAMES.map(
 
 // last-resort location if nothing is bundled (files in Durga/public/images/)
 const DEFAULT_POLAROIDS = [
-  '/images/polaroid-durga.jpg',
-  '/images/polaroid-dol.jpg',
-  '/images/polaroid-kali.jpg',
-  '/images/polaroid-tour.jpg',
+  '/images/durga_puja.jpg',
+  '/images/dol_holi.jpg',
+  '/images/kali_puja.jpg',
+  '/images/tour_mountains.jpg',
 ];
 
 const LABELS = {
