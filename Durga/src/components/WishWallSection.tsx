@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Heart, Send, CheckCircle2, Trash2, Lock, Clock } from 'lucide-react';
-import { collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth } from '../contexts/AuthContext';
+import { emailKey, useAuth } from '../contexts/AuthContext';
 import { translations } from '../lib/translations';
 
 interface Wish {
@@ -11,6 +11,7 @@ interface Wish {
   name: string;
   message: string;
   color: string;
+  authorEmail?: string;
   approved?: boolean;
   created_at?: string;
 }
@@ -24,6 +25,19 @@ interface WishWallSectionProps {
   onOpenLogin?: () => void;
 }
 
+type Profile = { name?: string; nickname?: string };
+
+const PER_PAGE = 4; // wishes shown at a time
+const ROTATE_MS = 7000; // time before the next four appear
+const TILTS = [1, -1, -0.6, 0.8];
+
+/** "Name (Nickname)" — the only way names are shown on the wall */
+const formatName = (p: Profile | undefined, fallback: string): string => {
+  const base = (p?.name || fallback || '').trim();
+  const nick = (p?.nickname || '').trim();
+  return nick ? `${base} (${nick})` : base;
+};
+
 export const WishWallSection: React.FC<WishWallSectionProps> = ({
   wishes,
   lang,
@@ -32,17 +46,22 @@ export const WishWallSection: React.FC<WishWallSectionProps> = ({
   onDeleteWish,
   onOpenLogin,
 }) => {
-  const { user } = useAuth();
+  const { user, isApproved, loading } = useAuth();
   const t = translations[lang];
+  const reduceMotion = useReducedMotion();
 
-  const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [color, setColor] = useState('#FEF08A');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [isApprovedFamily, setIsApprovedFamily] = useState(false);
-  const [checkingApproval, setCheckingApproval] = useState(false);
+
+  const [page, setPage] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const [myProfile, setMyProfile] = useState<Profile>({});
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const fetchedRef = useRef<Set<string>>(new Set());
 
   const defaultWishes: Wish[] = [
     {
@@ -71,61 +90,92 @@ export const WishWallSection: React.FC<WishWallSectionProps> = ({
     },
   ];
 
+  const wishList = wishes && wishes.length > 0 ? wishes : defaultWishes;
+  const canWrite = Boolean(user && isApproved);
+  const myEmail = (user?.email || '').trim().toLowerCase();
+
+  // my own profile, live (so a name change shows straight away)
   useEffect(() => {
-    let active = true;
+    if (!myEmail) {
+      setMyProfile({});
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'user_profiles', emailKey(myEmail)),
+      (s) => {
+        const d = s.data();
+        setMyProfile({ name: d?.name, nickname: d?.nickname });
+      },
+      () => {}
+    );
+    return unsub;
+  }, [myEmail]);
 
-    const verifyFamilyApproval = async () => {
-      if (!user?.email) {
-        if (active) setIsApprovedFamily(false);
-        return;
-      }
-
-      if (isAdmin) {
-        if (active) {
-          setIsApprovedFamily(true);
-          if (!name && user.displayName) setName(user.displayName);
-        }
-        return;
-      }
-
-      setCheckingApproval(true);
+  // profiles of the people who wrote wishes (one read per person, cached)
+  useEffect(() => {
+    const emails = new Set<string>();
+    wishList.forEach((w) => {
+      const em = (w.authorEmail || '').trim().toLowerCase();
+      if (em && em !== myEmail) emails.add(em);
+    });
+    emails.forEach(async (em) => {
+      const key = emailKey(em);
+      if (fetchedRef.current.has(key)) return;
+      fetchedRef.current.add(key);
       try {
-        const snap = await getDocs(collection(db, 'family_allowlist'));
-        const userEmail = user.email.trim().toLowerCase();
-        const matched = snap.docs.find(
-          (d) => (d.data().email || '').trim().toLowerCase() === userEmail
-        );
-
-        if (active) {
-          setIsApprovedFamily(Boolean(matched));
-          const approvedName = matched?.data()?.name || user.displayName || '';
-          if (!name && approvedName) setName(approvedName);
+        const s = await getDoc(doc(db, 'user_profiles', key));
+        if (s.exists()) {
+          const d = s.data();
+          setProfiles((prev) => ({ ...prev, [key]: { name: d.name, nickname: d.nickname } }));
         }
       } catch {
-        if (active) setIsApprovedFamily(false);
-      } finally {
-        if (active) setCheckingApproval(false);
+        /* ignore */
       }
-    };
+    });
+  }, [wishes, myEmail]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    verifyFamilyApproval();
-    return () => {
-      active = false;
-    };
-  }, [user?.email, user?.displayName, isAdmin]);
+  // the name written on a note: the writer's profile name + nickname, else what was saved
+  const displayName = (w: Wish): string => {
+    const em = (w.authorEmail || '').trim().toLowerCase();
+    const p = em ? (em === myEmail ? myProfile : profiles[emailKey(em)]) : undefined;
+    return p?.name ? formatName(p, w.name) : w.name;
+  };
 
-  const wishList = wishes && wishes.length > 0 ? wishes : defaultWishes;
-  const canWrite = Boolean(user && (isAdmin || isApprovedFamily));
+  const postingAs = formatName(myProfile, user?.displayName || myEmail.split('@')[0] || 'Member');
+
+  // pages of four; the last page wraps around so it is always full
+  const pages = useMemo<Wish[][]>(() => {
+    const n = wishList.length;
+    if (n === 0) return [];
+    if (n <= PER_PAGE) return [wishList];
+    const count = Math.ceil(n / PER_PAGE);
+    return Array.from({ length: count }, (_, p) =>
+      Array.from({ length: PER_PAGE }, (_, k) => wishList[(p * PER_PAGE + k) % n])
+    );
+  }, [wishList]);
+
+  const current = pages.length ? Math.min(page, pages.length - 1) : 0;
+
+  // automatic: four, then the next four, then the next four ...
+  useEffect(() => {
+    if (pages.length < 2 || paused || reduceMotion) return;
+    const id = setInterval(() => {
+      setPage((p) => (Math.min(p, pages.length - 1) + 1) % pages.length);
+    }, ROTATE_MS);
+    return () => clearInterval(id);
+  }, [pages.length, paused, reduceMotion, current]);
+
+  const visible = pages[current] || [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWrite) return;
-    if (!name.trim() || !message.trim()) return;
+    if (!message.trim()) return;
 
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await onSubmitWish(name.trim(), message.trim(), color);
+      await onSubmitWish(postingAs, message.trim(), color);
       setMessage('');
       setSuccess(true);
       setTimeout(() => setSuccess(false), 4000);
@@ -180,7 +230,7 @@ export const WishWallSection: React.FC<WishWallSectionProps> = ({
                   Login with Google / Gmail
                 </button>
               </div>
-            ) : checkingApproval ? (
+            ) : loading ? (
               <div className="py-6 text-center text-xs font-bold text-stone-600">
                 Checking family membership...
               </div>
@@ -211,16 +261,14 @@ export const WishWallSection: React.FC<WishWallSectionProps> = ({
                 )}
 
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Your Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Kakoli Mashi"
-                      className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-sm focus:ring-2 focus:ring-amber-500"
-                    />
+                  {/* the name comes from the profile and cannot be changed here */}
+                  <div className="rounded border border-amber-200 bg-amber-50/70 px-3 py-2">
+                    <span className="block text-[11px] font-bold text-stone-500">
+                      {lang === 'bn' ? 'এই নামে পোস্ট হবে' : 'Posting as'}
+                    </span>
+                    <span className="block text-sm font-bold text-stone-900 break-words">
+                      {postingAs}
+                    </span>
                   </div>
 
                   <div>
@@ -269,36 +317,71 @@ export const WishWallSection: React.FC<WishWallSectionProps> = ({
             )}
           </div>
 
-          {/* Sticky Notes Corkboard Grid */}
-          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {wishList.map((wish, idx) => (
+          {/* Sticky notes: four at a time, changing by themselves */}
+          <div
+            className="lg:col-span-8"
+            onPointerEnter={(e) => e.pointerType === 'mouse' && setPaused(true)}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && setPaused(false)}
+          >
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={wish.id || idx}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                style={{ backgroundColor: wish.color || '#FEF08A' }}
-                className="p-5 rounded shadow-lg border border-amber-300 relative transform rotate-1 hover:rotate-0 transition-transform"
+                key={current}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: 0.3 } }}
+                className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:min-h-[26rem] content-start"
               >
-                <div className="w-4 h-4 rounded-full bg-red-700 border border-red-900 absolute -top-2 left-1/2 -translate-x-1/2 shadow-sm" />
-
-                {isAdmin && onDeleteWish && (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteWish(wish.id)}
-                    className="absolute top-2 right-2 text-red-700 hover:text-red-900 p-1 cursor-pointer"
-                    title="Delete Wish"
+                {visible.map((wish, idx) => (
+                  <motion.div
+                    key={`${current}-${wish.id}-${idx}`}
+                    initial={{ opacity: 0, scale: 0.9, y: 16 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ delay: idx * 0.12, type: 'spring', stiffness: 150, damping: 18 }}
+                    whileHover={{ rotate: 0 }}
+                    style={{ backgroundColor: wish.color || '#FEF08A', rotate: TILTS[idx % 4] }}
+                    className="p-5 rounded shadow-lg border border-amber-300 relative"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
+                    <div className="w-4 h-4 rounded-full bg-red-700 border border-red-900 absolute -top-2 left-1/2 -translate-x-1/2 shadow-sm" />
 
-                <p className="font-handwriting text-2xl text-stone-900 font-bold leading-relaxed mb-3">
-                  "{wish.message}"
-                </p>
+                    {isAdmin && onDeleteWish && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteWish(wish.id)}
+                        className="absolute top-2 right-2 text-red-700 hover:text-red-900 p-1 cursor-pointer"
+                        title="Delete Wish"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
 
-                <p className="text-xs font-bold text-stone-700 text-right">— {wish.name}</p>
+                    <p className="font-handwriting text-2xl text-stone-900 font-bold leading-relaxed mb-3 break-words">
+                      "{wish.message}"
+                    </p>
+
+                    <p className="text-xs font-bold text-stone-700 text-right break-words">
+                      — {displayName(wish)}
+                    </p>
+                  </motion.div>
+                ))}
               </motion.div>
-            ))}
+            </AnimatePresence>
+
+            {pages.length > 1 && (
+              <div className="mt-6 flex items-center justify-center gap-2">
+                {pages.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setPage(i)}
+                    aria-label={`${i + 1} / ${pages.length}`}
+                    aria-current={i === current ? 'true' : undefined}
+                    className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                      i === current ? 'w-6 bg-[#B8252A]' : 'w-2 bg-amber-900/25 hover:bg-amber-900/45'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
