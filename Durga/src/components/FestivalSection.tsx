@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, MapPin, Clock, Edit3 } from 'lucide-react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { Calendar, MapPin, Clock, Edit3, X, Save } from 'lucide-react';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { translations } from '../lib/translations';
 
@@ -78,6 +78,12 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
   const [liveFestival, setLiveFestival] = useState<FestivalData | null>(festival);
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, mins: 0, secs: 0 });
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+
+  // ===== NEW: Countdown Edit Modal State =====
+  const [isCountdownModalOpen, setIsCountdownModalOpen] = useState(false);
+  const [newTargetDate, setNewTargetDate] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
 
   useEffect(() => {
     if (festival) {
@@ -156,6 +162,45 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [data.target_date]);
+
+  // ===== NEW: Click handler — does NOTHING for non-admins =====
+  const handleCountdownClick = () => {
+    if (!isAdmin) return; // Silent. No alert. No popup. Nothing.
+    // Pre-fill the input with current target_date
+    const current = data.target_date || '2026-10-18T00:00:00';
+    // Convert to datetime-local format: "YYYY-MM-DDTHH:MM"
+    setNewTargetDate(current.slice(0, 16));
+    setSaveMessage('');
+    setIsCountdownModalOpen(true);
+  };
+
+  // ===== NEW: Save the new date to Firestore =====
+  const handleSaveCountdownDate = async () => {
+    if (!newTargetDate) return;
+
+    setIsSaving(true);
+    setSaveMessage('');
+
+    try {
+      const festRef = doc(db, 'festivals', 'next');
+      // Append seconds if missing (datetime-local gives HH:MM, we need HH:MM:SS)
+      const fullDate = newTargetDate.length === 16 ? `${newTargetDate}:00` : newTargetDate;
+
+      await updateDoc(festRef, {
+        target_date: fullDate,
+      });
+
+      setSaveMessage('✅ Date saved! Countdown is now live.');
+      setTimeout(() => {
+        setIsCountdownModalOpen(false);
+        setSaveMessage('');
+      }, 1500);
+    } catch (err: any) {
+      setSaveMessage(`❌ Error: ${err.message || 'Permission denied'}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const images = data.images.filter(Boolean);
   const safeImages = images.length > 0 ? images : ['/images/durga_puja.jpg'];
@@ -237,13 +282,25 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
               )}
             </div>
 
-            <div className="bg-[#FFFDF5] border-2 border-dashed border-[#B8252A] p-6 rounded-lg shadow-lg relative torn-paper-top">
+            {/* ===== COUNTDOWN BOX — CLICKABLE (admin only, silent for others) ===== */}
+            <div
+              onClick={handleCountdownClick}
+              className={`bg-[#FFFDF5] border-2 border-dashed border-[#B8252A] p-6 rounded-lg shadow-lg relative torn-paper-top transition-all ${
+                isAdmin ? 'cursor-pointer hover:shadow-xl hover:border-solid' : 'cursor-default'
+              }`}
+              title={isAdmin ? 'Click to edit countdown date' : ''}
+            >
               <div className="scrapbook-stamp absolute top-4 right-4 px-2 py-0.5 text-[11px] font-bold">
                 COUNTDOWN
               </div>
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-[#B8252A]" />
                 <span>Mahasasthi Countdown</span>
+                {isAdmin && (
+                  <span className="ml-auto text-[10px] text-amber-700 font-semibold opacity-60">
+                    ✏️ click to edit
+                  </span>
+                )}
               </h3>
 
               <div className="grid grid-cols-4 gap-2 text-center">
@@ -323,6 +380,120 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ===== NEW: ADMIN-ONLY COUNTDOWN EDIT MODAL ===== */}
+      {isCountdownModalOpen && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCountdownModalOpen(false);
+          }}
+        >
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+
+          {/* Modal Card */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            className="relative bg-[#FFFDF5] border-2 border-[#B8252A] rounded-xl p-6 sm:p-8 shadow-2xl w-full max-w-md"
+          >
+            {/* Close Button */}
+            <button
+              onClick={() => setIsCountdownModalOpen(false)}
+              className="absolute top-3 right-3 p-2 rounded-full hover:bg-red-100 transition-colors"
+            >
+              <X className="w-5 h-5 text-stone-600" />
+            </button>
+
+            {/* Header */}
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-10 h-10 rounded-full bg-[#B8252A] flex items-center justify-center">
+                <Clock className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h3 className="text-xl font-serif-title font-bold text-[#B8252A]">
+                  Edit Countdown Target
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Set the exact date & time for the countdown
+                </p>
+              </div>
+            </div>
+
+            {/* Date Input */}
+            <div className="mb-4">
+              <label className="block text-sm font-bold text-stone-700 mb-2">
+                Target Date & Time (IST)
+              </label>
+              <input
+                type="datetime-local"
+                value={newTargetDate}
+                onChange={(e) => setNewTargetDate(e.target.value)}
+                className="w-full px-4 py-3 border-2 border-amber-300 rounded-lg bg-white text-stone-800 font-semibold focus:outline-none focus:border-[#B8252A] focus:ring-2 focus:ring-[#B8252A]/20 transition-all"
+              />
+              <p className="text-[11px] text-stone-400 mt-1.5">
+                💡 Example: 2026-10-18 08:30 = Sasthi Bodhon at 8:30 AM
+              </p>
+            </div>
+
+            {/* Current Value Display */}
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-6">
+              <p className="text-xs text-stone-500 mb-1">Current target:</p>
+              <p className="text-sm font-bold text-stone-800">
+                {data.target_date
+                  ? new Date(data.target_date).toLocaleString('en-IN', {
+                      timeZone: 'Asia/Kolkata',
+                      dateStyle: 'long',
+                      timeStyle: 'short',
+                    })
+                  : 'Not set'}
+              </p>
+            </div>
+
+            {/* Message */}
+            {saveMessage && (
+              <div
+                className={`mb-4 p-3 rounded-lg text-sm font-semibold ${
+                  saveMessage.startsWith('✅')
+                    ? 'bg-green-100 text-green-800 border border-green-300'
+                    : 'bg-red-100 text-red-800 border border-red-300'
+                }`}
+              >
+                {saveMessage}
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setIsCountdownModalOpen(false)}
+                className="flex-1 px-4 py-2.5 border-2 border-stone-300 rounded-lg font-bold text-stone-600 hover:bg-stone-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveCountdownDate}
+                disabled={isSaving || !newTargetDate}
+                className="flex-1 px-4 py-2.5 bg-[#B8252A] text-white rounded-lg font-bold shadow-md hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+              >
+                {isSaving ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    Save Date
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </section>
   );
 };
