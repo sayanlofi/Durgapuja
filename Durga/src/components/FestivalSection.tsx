@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, MapPin, Clock, Edit3, X, Save } from 'lucide-react';
+import { Calendar, MapPin, Clock, Edit3, X, Save, Type } from 'lucide-react'; // NEW: Type icon
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { translations } from '../lib/translations';
@@ -17,6 +17,7 @@ interface FestivalData {
   tagline: string;
   date: string;
   target_date: string;
+  countdown_title?: string; // NEW: editable countdown name
   venue: string;
   description: string;
   schedule: ScheduleItem[];
@@ -35,6 +36,7 @@ const DEFAULT_FESTIVAL: FestivalData = {
   tagline: 'Maa Aschhen... Anandame Katu Amader Dingouli',
   date: 'October 18 – October 22, 2026',
   target_date: '2026-10-18T00:00:00',
+  countdown_title: 'Mahasasthi Countdown', // NEW default name
   venue: 'Durga Bari Ground & Pandal, Salt Lake Sector III, Kolkata',
   description:
     'The soul of Durga Bari! Five magical days of traditional Dhak beats, fragrant Shiuli blossoms, glowing Dhunuchi dance competitions, grand evening Arati, and authentic Mahaprasad Bhog cooked with love by club members.',
@@ -79,9 +81,10 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, mins: 0, secs: 0 });
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
-  // ===== NEW: Countdown Edit Modal State =====
+  // ===== Countdown Edit Modal State =====
   const [isCountdownModalOpen, setIsCountdownModalOpen] = useState(false);
   const [newTargetDate, setNewTargetDate] = useState('');
+  const [newCountdownName, setNewCountdownName] = useState(''); // NEW
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
 
@@ -128,6 +131,7 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
     tagline: liveFestival?.tagline || DEFAULT_FESTIVAL.tagline,
     date: liveFestival?.date || DEFAULT_FESTIVAL.date,
     target_date: liveFestival?.target_date || DEFAULT_FESTIVAL.target_date,
+    countdown_title: liveFestival?.countdown_title || DEFAULT_FESTIVAL.countdown_title, // NEW
     venue: liveFestival?.venue || DEFAULT_FESTIVAL.venue,
     description: liveFestival?.description ?? DEFAULT_FESTIVAL.description,
     schedule:
@@ -163,18 +167,18 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
     return () => clearInterval(interval);
   }, [data.target_date]);
 
-  // ===== NEW: Click handler — does NOTHING for non-admins =====
+  // ===== Click handler — does NOTHING for non-admins =====
   const handleCountdownClick = () => {
     if (!isAdmin) return; // Silent. No alert. No popup. Nothing.
-    // Pre-fill the input with current target_date
+    // Pre-fill BOTH the name and the date with current values
+    setNewCountdownName(data.countdown_title || 'Mahasasthi Countdown'); // NEW
     const current = data.target_date || '2026-10-18T00:00:00';
-    // Convert to datetime-local format: "YYYY-MM-DDTHH:MM"
     setNewTargetDate(current.slice(0, 16));
     setSaveMessage('');
     setIsCountdownModalOpen(true);
   };
 
-  // ===== NEW: Save the new date to Firestore =====
+  // ===== Save the new name + date to Firestore =====
   const handleSaveCountdownDate = async () => {
     if (!newTargetDate) return;
 
@@ -183,14 +187,14 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
 
     try {
       const festRef = doc(db, 'festivals', 'next');
-      // Append seconds if missing (datetime-local gives HH:MM, we need HH:MM:SS)
       const fullDate = newTargetDate.length === 16 ? `${newTargetDate}:00` : newTargetDate;
 
       await updateDoc(festRef, {
         target_date: fullDate,
+        countdown_title: newCountdownName.trim() || 'Mahasasthi Countdown', // NEW
       });
 
-      setSaveMessage('✅ Date saved! Countdown is now live.');
+      setSaveMessage('✅ Saved! Countdown & name are now live.');
       setTimeout(() => {
         setIsCountdownModalOpen(false);
         setSaveMessage('');
@@ -288,14 +292,15 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
               className={`bg-[#FFFDF5] border-2 border-dashed border-[#B8252A] p-6 rounded-lg shadow-lg relative torn-paper-top transition-all ${
                 isAdmin ? 'cursor-pointer hover:shadow-xl hover:border-solid' : 'cursor-default'
               }`}
-              title={isAdmin ? 'Click to edit countdown date' : ''}
+              title={isAdmin ? 'Click to edit countdown name & date' : ''}
             >
               <div className="scrapbook-stamp absolute top-4 right-4 px-2 py-0.5 text-[11px] font-bold">
                 COUNTDOWN
               </div>
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-[#B8252A]" />
-                <span>Mahasasthi Countdown</span>
+                {/* NEW: dynamic name instead of hardcoded text */}
+                <span>{data.countdown_title}</span>
                 {isAdmin && (
                   <span className="ml-auto text-[10px] text-amber-700 font-semibold opacity-60">
                     ✏️ click to edit
@@ -381,7 +386,7 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
         </div>
       </div>
 
-      {/* ===== NEW: ADMIN-ONLY COUNTDOWN EDIT MODAL ===== */}
+      {/* ===== ADMIN-ONLY COUNTDOWN EDIT MODAL ===== */}
       {isCountdownModalOpen && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
@@ -389,17 +394,14 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
             if (e.target === e.currentTarget) setIsCountdownModalOpen(false);
           }}
         >
-          {/* Backdrop */}
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
-          {/* Modal Card */}
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             className="relative bg-[#FFFDF5] border-2 border-[#B8252A] rounded-xl p-6 sm:p-8 shadow-2xl w-full max-w-md"
           >
-            {/* Close Button */}
             <button
               onClick={() => setIsCountdownModalOpen(false)}
               className="absolute top-3 right-3 p-2 rounded-full hover:bg-red-100 transition-colors"
@@ -407,25 +409,43 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
               <X className="w-5 h-5 text-stone-600" />
             </button>
 
-            {/* Header */}
             <div className="flex items-center gap-3 mb-6">
               <div className="w-10 h-10 rounded-full bg-[#B8252A] flex items-center justify-center">
                 <Clock className="w-5 h-5 text-white" />
               </div>
               <div>
                 <h3 className="text-xl font-serif-title font-bold text-[#B8252A]">
-                  Edit Countdown Target
+                  Edit Countdown
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Set the exact date & time for the countdown
+                  Set the name, date &amp; time for the countdown
                 </p>
               </div>
+            </div>
+
+            {/* ===== NEW: Countdown Name / Title input ===== */}
+            <div className="mb-4">
+              <label className="block text-sm font-bold text-stone-700 mb-2 flex items-center gap-1.5">
+                <Type className="w-4 h-4 text-[#B8252A]" />
+                Countdown Name / Title
+              </label>
+              <input
+                type="text"
+                value={newCountdownName}
+                onChange={(e) => setNewCountdownName(e.target.value)}
+                maxLength={60}
+                placeholder="e.g. Mahasasthi Countdown / মহাসষ্ঠী কাউন্টডাউন"
+                className="w-full px-4 py-3 border-2 border-amber-300 rounded-lg bg-white text-stone-800 font-semibold focus:outline-none focus:border-[#B8252A] focus:ring-2 focus:ring-[#B8252A]/20 transition-all"
+              />
+              <p className="text-[11px] text-stone-400 mt-1.5">
+                💡 This text appears as the heading of the countdown box. Bengali works too.
+              </p>
             </div>
 
             {/* Date Input */}
             <div className="mb-4">
               <label className="block text-sm font-bold text-stone-700 mb-2">
-                Target Date & Time (IST)
+                Target Date &amp; Time (IST)
               </label>
               <input
                 type="datetime-local"
@@ -440,8 +460,9 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
 
             {/* Current Value Display */}
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-6">
-              <p className="text-xs text-stone-500 mb-1">Current target:</p>
+              <p className="text-xs text-stone-500 mb-1">Current:</p>
               <p className="text-sm font-bold text-stone-800">
+                {data.countdown_title} ·{' '}
                 {data.target_date
                   ? new Date(data.target_date).toLocaleString('en-IN', {
                       timeZone: 'Asia/Kolkata',
@@ -452,7 +473,6 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
               </p>
             </div>
 
-            {/* Message */}
             {saveMessage && (
               <div
                 className={`mb-4 p-3 rounded-lg text-sm font-semibold ${
@@ -465,7 +485,6 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
               </div>
             )}
 
-            {/* Action Buttons */}
             <div className="flex gap-3">
               <button
                 onClick={() => setIsCountdownModalOpen(false)}
@@ -486,7 +505,7 @@ export const FestivalSection: React.FC<FestivalSectionProps> = ({
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    Save Date
+                    Save
                   </>
                 )}
               </button>
