@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plane, Calendar, DollarSign, Edit3, Navigation } from 'lucide-react';
+import { Plane, Calendar, IndianRupee, Edit3, Navigation } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { translations } from '../lib/translations';
@@ -33,7 +33,7 @@ interface TourSectionProps {
 const DEFAULT_TOUR: TourData = {
   destination: 'Darjeeling, Kurseong & Mirik Hills',
   dates: 'November 12 – November 17, 2026',
-  budget: '₹14,500 / person (All inclusive: Stay, Food & Sightseeing)',
+  budget: '14,500 / person (All inclusive: Stay, Food & Sightseeing)',
   meeting_point: 'Sealdah Railway Station Platform No. 9 @ 08:30 PM',
   description:
     'Pack your woolens, acoustic guitars, and cards! Our annual group adventure takes us to the misty pine forests of Darjeeling and Kurseong. Enjoy morning hot chai overlooking Kanchenjunga sunrise, cozy bonfire music nights, and scenic toy train rides.',
@@ -163,7 +163,7 @@ export const TourSection: React.FC<TourSectionProps> = ({ tour, lang, isAdmin, o
                 <div>
                   <span className="text-stone-500 block text-[10px] uppercase">{t.budget}</span>
                   <span className="flex items-center gap-1 text-emerald-800 font-bold">
-                    <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                    <IndianRupee className="w-3.5 h-3.5 text-emerald-600" />
                     {data.budget}
                   </span>
                 </div>
