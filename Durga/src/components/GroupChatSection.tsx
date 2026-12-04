@@ -13,12 +13,14 @@ import {
   deleteDoc,
   updateDoc,
   deleteField,
+  setDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { ArrowLeft, ChevronDown, Lock, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronDown, Lock, Smile, Trash2, Users } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { emailKey, useAuth } from '../contexts/AuthContext';
+import { ImageCropper } from './ImageCropper';
 
 interface Props {
   lang: 'bn' | 'en';
@@ -57,6 +59,87 @@ const REACTIONS = [
   { code: 'pray', e: '🙏' },
 ];
 
+const STICKERS = [
+  { code: 'jai_maa', emoji: '🙏', bn: 'জয় মা দুর্গা', en: 'Jai Maa Durga', from: '#B8252A', to: '#E0562B' },
+  { code: 'bijoya', emoji: '🌺', bn: 'শুভ বিজয়া', en: 'Shubho Bijoya', from: '#9D174D', to: '#F472B6' },
+  { code: 'dhak', emoji: '🥁', bn: 'ঢাক বাজছে!', en: 'Dhak beats!', from: '#B45309', to: '#FBBF24' },
+  { code: 'diya', emoji: '🪔', bn: 'আলোর উৎসব', en: 'Festival of lights', from: '#7C2D12', to: '#F59E0B' },
+  { code: 'haha', emoji: '😂', bn: 'হা হা হা!', en: 'Haha!', from: '#047857', to: '#34D399' },
+  { code: 'love', emoji: '❤️', bn: 'ভালোবাসা', en: 'Love', from: '#BE123C', to: '#FB7185' },
+  { code: 'thanks', emoji: '🤝', bn: 'ধন্যবাদ', en: 'Thank you', from: '#0F766E', to: '#5EEAD4' },
+  { code: 'party', emoji: '🎉', bn: 'আনন্দ করো!', en: 'Celebrate!', from: '#6D28D9', to: '#C4B5FD' },
+  { code: 'bhog', emoji: '🍛', bn: 'ভোগ খাবো!', en: 'Bhog time!', from: '#A16207', to: '#FDE68A' },
+  { code: 'miss', emoji: '🥺', bn: 'মিস করছি', en: 'Missing you', from: '#1D4ED8', to: '#93C5FD' },
+  { code: 'sleepy', emoji: '😴', bn: 'ঘুম পাচ্ছে', en: 'Sleepy', from: '#475569', to: '#CBD5E1' },
+  { code: 'ok', emoji: '👍', bn: 'ঠিক আছে', en: 'Okay!', from: '#15803D', to: '#86EFAC' },
+];
+type Sticker = (typeof STICKERS)[number];
+
+const EMOJI_GROUPS = [
+  {
+    bn: 'মুখ',
+    en: 'Faces',
+    items: ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😋', '😎', '🤩', '🥳', '😏', '😴', '🤔', '🤗', '😢', '😭', '😡', '🥺', '😱', '🤯', '🙄'],
+  },
+  {
+    bn: 'উৎসব ও খাবার',
+    en: 'Festival & food',
+    items: ['🙏', '🪔', '🌺', '🌼', '🌸', '🥁', '🎉', '🎊', '✨', '🔥', '🎶', '🎸', '🍛', '🍚', '🍮', '🍬', '🍨', '☕', '🥭', '🏔️', '🚂', '📸', '🎁', '🕉️'],
+  },
+  {
+    bn: 'হাত ও হৃদয়',
+    en: 'Hands & hearts',
+    items: ['👍', '👏', '🙌', '🤝', '💪', '👋', '🤞', '✌️', '❤️', '🧡', '💛', '💚', '💙', '💜', '🤍', '💖', '💯', '🎯', '👀', '😻'],
+  },
+];
+
+// each person gets one accent colour on their message bubbles
+const ACCENTS = ['#B8252A', '#D97706', '#047857', '#4338CA', '#0F766E', '#9D174D', '#7C2D12'];
+const accentFor = (uid: string): string => {
+  let h = 0;
+  for (let i = 0; i < uid.length; i++) h = (h * 31 + uid.charCodeAt(i)) >>> 0;
+  return ACCENTS[h % ACCENTS.length];
+};
+
+// a sticker is sent as a message whose text is "sticker:<code>"
+const stickerOf = (text: string): Sticker | undefined =>
+  text.startsWith('sticker:') ? STICKERS.find((s) => `sticker:${s.code}` === text) : undefined;
+
+const EMOJI_ONLY = new RegExp('^[\\p{Extended_Pictographic}\\u200d\\ufe0f\\s]+$', 'u');
+const EMOJI_ONE = new RegExp('\\p{Extended_Pictographic}', 'u');
+const isEmojiOnly = (text: string): boolean => {
+  const s = text.trim();
+  if (!s || !EMOJI_ONLY.test(s)) return false;
+  return Array.from(s).filter((ch) => EMOJI_ONE.test(ch)).length <= 3;
+};
+
+const StickerView: React.FC<{ sticker: Sticker; lang: 'bn' | 'en'; small?: boolean }> = ({
+  sticker,
+  lang,
+  small,
+}) => (
+  <div
+    className={`${small ? 'w-24 h-24' : 'w-32 h-32'} rounded-3xl flex flex-col items-center justify-center text-center p-2 border-4 border-white shadow-lg`}
+    style={{
+      background: `linear-gradient(135deg, ${sticker.from}, ${sticker.to})`,
+      transform: small ? undefined : 'rotate(-3deg)',
+    }}
+  >
+    <span
+      className={small ? 'text-3xl' : 'text-5xl'}
+      style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.25))' }}
+    >
+      {sticker.emoji}
+    </span>
+    <span
+      className={`${small ? 'text-[11px]' : 'text-sm'} mt-1 font-extrabold leading-tight text-white`}
+      style={{ textShadow: '0 1px 2px rgba(0,0,0,.35)' }}
+    >
+      {lang === 'bn' ? sticker.bn : sticker.en}
+    </span>
+  </div>
+);
+
 const ui = {
   bn: {
     title: 'পাড়ার কথা-বার্তা',
@@ -71,6 +154,10 @@ const ui = {
     del: 'মুছুন',
     confirmDelete: 'বার্তাটি মুছে ফেলবেন?',
     jump: 'নতুন বার্তা',
+    emojiTab: 'ইমোজি',
+    stickerTab: 'স্টিকার',
+    changePhoto: 'গ্রুপের ছবি বদলান',
+    cropTitle: 'গ্রুপের ছবি',
   },
   en: {
     title: 'Para Chat',
@@ -85,6 +172,10 @@ const ui = {
     del: 'Delete',
     confirmDelete: 'Delete this message?',
     jump: 'New messages',
+    emojiTab: 'Emoji',
+    stickerTab: 'Stickers',
+    changePhoto: 'Change group photo',
+    cropTitle: 'Group photo',
   },
 };
 
@@ -117,6 +208,30 @@ const SHIULI = Array.from({ length: 12 }, (_, i) => ({
   swing: 3 + rand(i + 140) * 3,
 }));
 
+// marigold garland hanging across the top: positions along four sagging arcs
+const GARLAND_PATH = Array.from({ length: 4 }, (_, s) => {
+  const x0 = 300 * s;
+  return `${s === 0 ? `M${x0} 8 ` : ''}Q${x0 + 150} 62 ${x0 + 300} 8`;
+}).join(' ');
+const GARLAND = (() => {
+  const pts: { x: number; y: number; k: number }[] = [];
+  for (let s = 0; s < 4; s++) {
+    const x0 = 300 * s;
+    const x1 = x0 + 300;
+    const cx = x0 + 150;
+    for (let i = 0; i <= 8; i++) {
+      if (s > 0 && i === 0) continue;
+      const t = i / 8;
+      pts.push({
+        x: (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1,
+        y: (1 - t) * (1 - t) * 8 + 2 * (1 - t) * t * 62 + t * t * 8,
+        k: pts.length,
+      });
+    }
+  }
+  return pts;
+})();
+
 const DECOR_CSS = `
 @keyframes chatFall {
   0%   { transform: translate3d(0,-12vh,0) rotate(var(--r0)); }
@@ -138,8 +253,18 @@ const DECOR_CSS = `
 .chat-fall  { animation: chatFall linear infinite; will-change: transform; }
 .chat-swing { animation: chatSwing ease-in-out infinite alternate; }
 .chat-sway  { animation: chatSway ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes chatGarland {
+  from { transform: rotate(-0.7deg); }
+  to   { transform: rotate(0.7deg); }
+}
+@keyframes chatFlicker {
+  0%, 100% { transform: scale(1, 1); opacity: .95; }
+  50%      { transform: scale(.88, 1.12); opacity: .75; }
+}
+.chat-garland { animation: chatGarland 6s ease-in-out infinite alternate; transform-origin: 50% 0; }
+.chat-flame   { animation: chatFlicker 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
 @media (prefers-reduced-motion: reduce) {
-  .chat-fall, .chat-swing, .chat-sway { animation: none; }
+  .chat-fall, .chat-swing, .chat-sway, .chat-garland, .chat-flame { animation: none; }
   .chat-fall { display: none; }
 }
 `;
@@ -164,6 +289,14 @@ const ChatDecor: React.FC = React.memo(() => (
             />
           ))}
           <circle cx="20" cy="20" r="3.6" fill="#F59E0B" />
+        </symbol>
+        <symbol id="chat-diya" viewBox="0 0 40 40">
+          <path d="M3 22 Q20 41 37 22 Q20 28 3 22Z" fill="#B45309" />
+          <ellipse cx="20" cy="22" rx="17" ry="3" fill="#D97706" />
+          <g className="chat-flame">
+            <path d="M20 3 Q28 14 20 22 Q12 14 20 3Z" fill="#FBBF24" />
+            <path d="M20 9 Q24.5 16 20 22 Q15.5 16 20 9Z" fill="#F97316" />
+          </g>
         </symbol>
         <linearGradient id="chat-kash-grad" x1="0" y1="1" x2="0" y2="0">
           <stop offset="0" stopColor="#EDE2C8" />
@@ -207,6 +340,30 @@ const ChatDecor: React.FC = React.memo(() => (
         </svg>
       </span>
     ))}
+
+    {/* marigold garland (genda phool) hanging from the top */}
+    <svg
+      viewBox="0 0 1200 80"
+      preserveAspectRatio="xMidYMin slice"
+      className="chat-garland absolute top-0 left-0 w-full h-[46px] opacity-85"
+    >
+      <path d={GARLAND_PATH} stroke="#7C8B4F" strokeWidth="2" fill="none" />
+      {GARLAND.map((g) => (
+        <g key={g.k} transform={`translate(${g.x} ${g.y})`}>
+          <circle r="9" fill={g.k % 3 === 0 ? '#EA580C' : '#F59E0B'} />
+          <circle r="6.2" fill={g.k % 3 === 0 ? '#F59E0B' : '#FBBF24'} />
+          <circle r="2.6" fill="#B45309" />
+        </g>
+      ))}
+    </svg>
+
+    {/* two small lamps standing on the ground */}
+    <svg viewBox="0 0 40 40" className="absolute bottom-1 left-2 w-9 h-9 opacity-80">
+      <use href="#chat-diya" width="40" height="40" />
+    </svg>
+    <svg viewBox="0 0 40 40" className="absolute bottom-1 right-2 w-9 h-9 opacity-80">
+      <use href="#chat-diya" width="40" height="40" />
+    </svg>
 
     {/* kash flowers growing from the ground */}
     <svg
@@ -370,6 +527,9 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
   const [popId, setPopId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [panel, setPanel] = useState<null | 'emoji' | 'sticker'>(null);
+  const [crop, setCrop] = useState<File | null>(null);
+  const [groupPhoto, setGroupPhoto] = useState('');
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -382,6 +542,16 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
   const tapRef = useRef<{ id: string; t: number; timer: number | null }>({ id: '', t: 0, timer: null });
 
   const displayName = (me.name || user?.displayName || (user?.email || '').split('@')[0] || 'Member').slice(0, 60);
+
+  // the group's picture (set by the admin)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'chatGroup'),
+      (s) => setGroupPhoto(String(s.data()?.photoUrl || '')),
+      () => {}
+    );
+    return unsub;
+  }, []);
 
   // keep the page itself from scrolling behind the chat
   useEffect(() => {
@@ -502,7 +672,7 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
   useEffect(() => {
     const el = scrollRef.current;
     if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [vp.h]);
+  }, [vp.h, panel]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -525,9 +695,8 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
     ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`;
   }, [draft]);
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || !user || sending) return;
+  const post = async (text: string): Promise<boolean> => {
+    if (!text || !user || sending) return false;
     setSending(true);
     try {
       await addDoc(collection(db, 'group_messages'), {
@@ -538,13 +707,53 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
         nickname: me.nickname || '',
         createdAt: serverTimestamp(),
       });
-      setDraft('');
-      taRef.current?.focus(); // keeps the phone keyboard open
+      return true;
     } catch (err: any) {
       console.error('Send failed:', err);
       if (err?.code === 'permission-denied') setStatus('locked');
+      return false;
     } finally {
       setSending(false);
+    }
+  };
+
+  const send = async () => {
+    const ok = await post(draft.trim());
+    if (ok) {
+      setDraft('');
+      taRef.current?.focus(); // keeps the phone keyboard open
+    }
+  };
+
+  const sendSticker = async (code: string) => {
+    setPanel(null);
+    await post(`sticker:${code}`);
+  };
+
+  const addEmoji = (emoji: string) => {
+    const ta = taRef.current;
+    const start = ta?.selectionStart ?? draft.length;
+    const end = ta?.selectionEnd ?? draft.length;
+    setDraft((draft.slice(0, start) + emoji + draft.slice(end)).slice(0, 1000));
+    const pos = start + emoji.length;
+    requestAnimationFrame(() => taRef.current?.setSelectionRange(pos, pos));
+  };
+
+  const togglePanel = () => {
+    setPanel((p) => (p ? null : 'emoji'));
+    taRef.current?.blur(); // hides the phone keyboard
+  };
+
+  const saveGroupPhoto = async (url: string) => {
+    setCrop(null);
+    try {
+      await setDoc(
+        doc(db, 'settings', 'chatGroup'),
+        { photoUrl: url, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    } catch (err) {
+      console.error('Group photo failed:', err);
     }
   };
 
@@ -679,6 +888,7 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
   if (!user) return null;
 
   return (
+    <>
     <div
       className="fixed left-0 w-full flex flex-col bg-[#FFFDF5] text-[#2C1810] z-50"
       style={{ height: vp.h, top: vp.top }}
@@ -690,11 +900,35 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
         <a href="/" aria-label={t.back} className="p-2 -ml-1 rounded-full hover:bg-amber-100 transition-colors">
           <ArrowLeft className="w-5 h-5 text-stone-800" />
         </a>
-        <div
-          className="w-10 h-10 rounded-full text-white flex items-center justify-center shrink-0"
-          style={{ background: GRADIENT }}
-        >
-          <Users className="w-5 h-5" />
+        <div className="relative shrink-0">
+          <div
+            className="w-10 h-10 rounded-full text-white flex items-center justify-center overflow-hidden ring-2 ring-amber-300"
+            style={{ background: GRADIENT }}
+          >
+            {groupPhoto ? (
+              <img src={groupPhoto} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <Users className="w-5 h-5" />
+            )}
+          </div>
+          {isAdmin && (
+            <label
+              title={t.changePhoto}
+              className="absolute -bottom-1 -right-1 p-1 rounded-full bg-[#B8252A] text-white shadow cursor-pointer hover:bg-red-800"
+            >
+              <Camera className="w-3 h-3" />
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f && f.type.startsWith('image/')) setCrop(f);
+                }}
+              />
+            </label>
+          )}
         </div>
         <h1 className="font-bold text-stone-900 truncate">{t.title}</h1>
         <div className="ml-auto flex -space-x-2">
@@ -770,6 +1004,9 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
                 const canDelete = mine || isAdmin;
                 const open = activeId === m.id;
                 const myReaction = m.reactions[user.uid];
+                const accent = accentFor(m.uid);
+                const sticker = stickerOf(m.text);
+                const bigEmoji = !sticker && isEmojiOnly(m.text);
 
                 const counts: Record<string, number> = {};
                 Object.values(m.reactions).forEach((c) => {
@@ -797,21 +1034,49 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
 
                     <div className={`flex flex-col max-w-[78%] ${mine ? 'items-end' : 'items-start'}`}>
                       {!mine && firstOfRun && (
-                        <span className="text-[11px] font-semibold text-stone-600 mb-0.5 ml-1">
+                        <span className="text-[11px] font-bold mb-0.5 ml-1" style={{ color: accent }}>
                           {senderName(m)}
                         </span>
                       )}
 
                       <div className="relative max-w-full">
-                        <div
-                          onClick={(e) => onBubbleClick(e, m)}
-                          className={`px-3.5 py-2 text-[15px] leading-snug break-words whitespace-pre-wrap select-none cursor-pointer ${radius} ${
-                            mine ? 'text-white' : 'bg-white border border-amber-100 text-stone-900 shadow-sm'
-                          }`}
-                          style={mine ? { background: GRADIENT } : undefined}
-                        >
-                          {m.text}
-                        </div>
+                        {sticker ? (
+                          <div onClick={(e) => onBubbleClick(e, m)} className="select-none cursor-pointer">
+                            <StickerView sticker={sticker} lang={lang} />
+                          </div>
+                        ) : bigEmoji ? (
+                          <div
+                            onClick={(e) => onBubbleClick(e, m)}
+                            className="text-5xl leading-tight select-none cursor-pointer"
+                          >
+                            {m.text.trim()}
+                          </div>
+                        ) : (
+                          <div
+                            onClick={(e) => onBubbleClick(e, m)}
+                            className={`px-3.5 py-2 text-[15px] leading-snug break-words whitespace-pre-wrap select-none cursor-pointer ${radius} ${
+                              mine ? 'text-white' : 'bg-white text-stone-900'
+                            }`}
+                            style={
+                              mine
+                                ? {
+                                    backgroundImage: `radial-gradient(rgba(255,255,255,0.2) 1px, transparent 1.3px), ${GRADIENT}`,
+                                    backgroundSize: '10px 10px, auto',
+                                    boxShadow:
+                                      'inset 0 0 0 1px rgba(255,255,255,0.25), 0 2px 6px rgba(184,37,42,0.28)',
+                                  }
+                                : {
+                                    backgroundImage:
+                                      'radial-gradient(rgba(184,37,42,0.09) 1px, transparent 1.3px)',
+                                    backgroundSize: '10px 10px',
+                                    borderLeft: `4px solid ${accent}`,
+                                    boxShadow: '0 1px 4px rgba(44,24,16,0.12)',
+                                  }
+                            }
+                          >
+                            {m.text}
+                          </div>
+                        )}
                         {popId === m.id && (
                           <span
                             aria-hidden="true"
@@ -909,8 +1174,18 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
 
       {/* message box */}
       {status !== 'locked' && (
-        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#FFFDF5] border-t-2 border-amber-200">
-          <div className="flex items-end gap-2 rounded-3xl border border-amber-300 bg-white pl-4 pr-2 py-1.5 focus-within:border-[#B8252A] transition-colors">
+        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#FFFDF5] border-t-2 border-dashed border-amber-300">
+          <div className="flex items-end gap-1 rounded-3xl border border-amber-300 bg-white pl-1.5 pr-2 py-1.5 focus-within:border-[#B8252A] transition-colors">
+            <button
+              type="button"
+              onClick={togglePanel}
+              aria-label="Emoji"
+              className={`p-2 rounded-full cursor-pointer transition-colors ${
+                panel ? 'bg-amber-100 text-[#B8252A]' : 'text-stone-500 hover:bg-amber-50'
+              }`}
+            >
+              <Smile className="w-5 h-5" />
+            </button>
             <textarea
               ref={taRef}
               rows={1}
@@ -918,6 +1193,7 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
               maxLength={1000}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onKeyDown}
+              onFocus={() => setPanel(null)}
               placeholder={t.placeholder}
               className="flex-1 resize-none bg-transparent outline-none text-[15px] leading-snug py-1.5 max-h-[120px] text-stone-900 placeholder:text-stone-400"
             />
@@ -930,8 +1206,78 @@ export const GroupChatSection: React.FC<Props> = ({ lang }) => {
               {t.send}
             </button>
           </div>
+
+          {panel && (
+            <div className="mt-2 rounded-2xl border border-amber-200 bg-white overflow-hidden">
+              <div className="flex border-b border-amber-100">
+                {(['emoji', 'sticker'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setPanel(tab)}
+                    className={`flex-1 py-2 text-xs font-bold cursor-pointer ${
+                      panel === tab ? 'text-[#B8252A] border-b-2 border-[#B8252A]' : 'text-stone-500'
+                    }`}
+                  >
+                    {tab === 'emoji' ? `😊 ${t.emojiTab}` : `🏷️ ${t.stickerTab}`}
+                  </button>
+                ))}
+              </div>
+              <div className="h-48 overflow-y-auto p-2">
+                {panel === 'emoji' ? (
+                  EMOJI_GROUPS.map((g) => (
+                    <div key={g.en} className="mb-2">
+                      <p className="text-[11px] font-bold text-stone-500 mb-1 px-1">
+                        {lang === 'bn' ? g.bn : g.en}
+                      </p>
+                      <div className="grid grid-cols-8 gap-0.5">
+                        {g.items.map((e) => (
+                          <button
+                            key={e}
+                            type="button"
+                            onClick={() => addEmoji(e)}
+                            className="text-2xl leading-none p-1 rounded hover:bg-amber-100 cursor-pointer"
+                          >
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="grid grid-cols-3 gap-2 justify-items-center">
+                    {STICKERS.map((st) => (
+                      <button
+                        key={st.code}
+                        type="button"
+                        onClick={() => sendSticker(st.code)}
+                        className="cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <StickerView sticker={st} lang={lang} small />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
+
+    {crop && (
+      <ImageCropper
+        file={crop}
+        aspect={1}
+        round
+        outWidth={256}
+        outHeight={256}
+        quality={0.85}
+        title={t.cropTitle}
+        onCancel={() => setCrop(null)}
+        onDone={saveGroupPhoto}
+      />
+    )}
+    </>
   );
 };
