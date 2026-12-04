@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
+import { AboutSettings } from './AboutSection';
 import {
   doc,
   setDoc,
   addDoc,
   deleteDoc,
   collection,
+  getDoc,
   getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -1385,33 +1387,27 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+               <div className="mt-8 pt-6 border-t border-stone-200">
+          <AdminAboutEditor isAdmin={true} />
         </div>
       </div>
     </div>
-    {crop && (
-      <ImageCropper
-        file={crop.file}
-        aspect={16 / 9}
-        outWidth={1000}
-        outHeight={563}
-        quality={0.78}
-        title={crop.kind === 'festival' ? 'Crop festival photo' : 'Crop tour photo'}
-        onCancel={() => setCrop(null)}
-        onDone={handleCropDone}
-      />
-    )}
-    </>
-  );
+  </div>
+  {crop && (
+    <ImageCropper
+      file={crop.file}
+      aspect={16 / 9}
+      outWidth={1000}
+      outHeight={563}
+      quality={0.78}
+      title={crop.kind === 'festival' ? 'Crop festival photo' : 'Crop tour photo'}
+      onCancel={() => setCrop(null)}
+      onDone={handleCropDone}
+    />
+  )}
+  </>
+);
 };
-
-import React, { useEffect, useState } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase'; // adjust path to your Firebase db instance
-import { AboutSettings } from './AboutSection';
 
 interface AdminAboutEditorProps {
   isAdmin: boolean;
