@@ -1382,18 +1382,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           onClick={() => handleDeleteTarget(tgt.id)}
                           className="text-red-700 hover:text-red-900 p-1 cursor-pointer"
                         >
-                          <Trash2 className="w-4 h-4" />
+                         <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
               <div className="mt-8 pt-6 border-t border-stone-200">
-          <AdminAboutEditor isAdmin={true} />
-        </div>
-      </div>
-    </div>
-  );
-};
+                <AdminAboutEditor isAdmin={true} />
+              </div>
+            </div>
+          </div>
+        </>
+      );
+    };
 
 interface AdminAboutEditorProps {
   isAdmin: boolean;
@@ -1401,7 +1404,7 @@ interface AdminAboutEditorProps {
 }
 
 export const AdminAboutEditor: React.FC<AdminAboutEditorProps> = ({ isAdmin, onSaved }) => {
-  const [form, setForm] = useState<AboutSettings>({
+  const [form, setForm] = useState({
     about_story: '',
     stats: {
       years_together: 8,
