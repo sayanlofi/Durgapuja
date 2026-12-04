@@ -1,8 +1,8 @@
 import React from 'react';
-import { Heart, Edit3, Youtube, MessageCircle, Mail, Facebook, Instagram, Award, Users, Calendar, MapPin } from 'lucide-react';
+import { Youtube, MessageCircle, Mail } from 'lucide-react';
 import { translations } from '../lib/translations';
 
-interface AboutSettings {
+export interface AboutSettings {
   about_story?: string;
   stats?: {
     years_together?: number;
@@ -22,48 +22,40 @@ interface AboutSettings {
 interface AboutSectionProps {
   settings: AboutSettings | null;
   lang: 'bn' | 'en';
-  isAdmin: boolean;
-  onEdit: () => void;
 }
 
-export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang, isAdmin, onEdit }) => {
+export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang }) => {
   const t = translations[lang];
 
-  const defaultAbout = "Durga Bari is not just a club; it is our second home, a sanctuary of laughter, warmth, and shared nostalgic heritage. Started in 2018 by a group of close family friends, we come together to celebrate our four annual pillars: Durga Puja, Dol Jatra, Kali Puja, and our cherished annual Group Tour. From peeling devog bhog potatoes together on Sasthi morning to singing late-night Antakshari under Darjeeling stars, Durga Bari is where friendships turn into lifelong family.";
+  const defaultAbout =
+    'Durga Bari is not just a club; it is our second home, a sanctuary of laughter, warmth, and shared nostalgic heritage. Started in 2018 by a group of close family friends, we come together to celebrate our four annual pillars: Durga Puja, Dol Jatra, Kali Puja, and our cherished annual Group Tour. From peeling devog bhog potatoes together on Sasthi morning to singing late-night Antakshari under Darjeeling stars, Durga Bari is where friendships turn into lifelong family.';
 
   const story = settings?.about_story || defaultAbout;
-  const stats = settings?.stats || { years_together: 8, active_members: 64, pujas_celebrated: 24, tours_completed: 7 };
+  const stats = settings?.stats || {
+    years_together: 8,
+    active_members: 64,
+    pujas_celebrated: 24,
+    tours_completed: 7,
+  };
   const links = settings?.social_links || {
     youtube: 'https://youtube.com',
     whatsapp: 'https://chat.whatsapp.com',
     email: 'family@durgabari.org',
     facebook: 'https://facebook.com',
-    instagram: 'https://instagram.com'
+    instagram: 'https://instagram.com',
   };
 
   return (
     <section id="about" className="py-20 relative paper-texture bg-[#F5EAD4]">
       <div className="max-w-5xl mx-auto px-4">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4">
-          <div>
-            <div className="washi-tape px-4 py-1 text-xs font-bold text-red-900 inline-block mb-2">
-              ✦ OUR STORY & FAMILY ✦
-            </div>
-            <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-stone-900">
-              {t.about}
-            </h2>
+        <div className="mb-8">
+          <div className="washi-tape px-4 py-1 text-xs font-bold text-red-900 inline-block mb-2">
+            ✦ OUR STORY & FAMILY ✦
           </div>
-
-          {isAdmin && (
-            <button
-              onClick={onEdit}
-              className="flex items-center gap-2 px-4 py-2 bg-stone-900 text-white rounded-md font-bold text-xs shadow-md hover:bg-stone-800 transition-all"
-            >
-              <Edit3 className="w-4 h-4" />
-              <span>{t.editSection}</span>
-            </button>
-          )}
+          <h2 className="text-4xl md:text-5xl font-serif-title font-bold text-stone-900">
+            {t.about}
+          </h2>
         </div>
 
         {/* Notebook Story Page */}
@@ -77,34 +69,42 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang, isAd
           </p>
         </div>
 
-        {/* Editable Stats Strip */}
+        {/* Stats Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-12">
           <div className="bg-[#FFFDF5] p-6 rounded-lg border border-amber-300 shadow text-center">
             <span className="text-3xl sm:text-4xl font-black font-display text-[#B8252A]">
               {stats.years_together}+
             </span>
-            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">Years Together</span>
+            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">
+              Years Together
+            </span>
           </div>
 
           <div className="bg-[#FFFDF5] p-6 rounded-lg border border-amber-300 shadow text-center">
             <span className="text-3xl sm:text-4xl font-black font-display text-amber-800">
               {stats.active_members}+
             </span>
-            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">Family Members</span>
+            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">
+              Family Members
+            </span>
           </div>
 
           <div className="bg-[#FFFDF5] p-6 rounded-lg border border-amber-300 shadow text-center">
             <span className="text-3xl sm:text-4xl font-black font-display text-emerald-800">
               {stats.pujas_celebrated}
             </span>
-            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">Pujas Organised</span>
+            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">
+              Pujas Organised
+            </span>
           </div>
 
           <div className="bg-[#FFFDF5] p-6 rounded-lg border border-amber-300 shadow text-center">
             <span className="text-3xl sm:text-4xl font-black font-display text-purple-900">
               {stats.tours_completed}
             </span>
-            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">Tours Made</span>
+            <span className="block text-xs font-bold text-stone-600 uppercase mt-1">
+              Tours Made
+            </span>
           </div>
         </div>
 
