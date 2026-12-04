@@ -22,10 +22,12 @@ import {
   Check,
   UserCircle,
   RefreshCw,
+  Camera,
 } from 'lucide-react';
 import { emailKey, useAuth } from '../contexts/AuthContext';
 import { auth, db } from '../lib/firebase';
 import { signInWithGoogle } from '../lib/googleAuth';
+import { ImageCropper } from './ImageCropper';
 
 interface RoutePointInput {
   place: string;
@@ -119,6 +121,47 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
   </div>
 );
 
+const DEFAULT_FESTIVAL_PHOTO = '/images/durga_puja.jpg';
+const DEFAULT_TOUR_PHOTO = '/images/tour_mountains.jpg';
+
+/** one photo: shows the current picture, a new upload replaces it */
+const PhotoPicker: React.FC<{
+  label: string;
+  src: string;
+  onPick: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onReset: () => void;
+}> = ({ label, src, onPick, onReset }) => (
+  <div>
+    <label className="block text-xs font-bold text-stone-800 mb-1">{label}</label>
+    <div className="rounded border border-amber-300 bg-white/95 p-2.5 space-y-2.5">
+      <div className="w-full max-w-sm aspect-video rounded overflow-hidden bg-stone-100 border border-stone-200 flex items-center justify-center">
+        {src ? (
+          <img src={src} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <span className="text-xs text-stone-500">No photo yet</span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#B8252A] hover:bg-red-800 text-white text-xs font-bold cursor-pointer">
+          <Camera className="w-3.5 h-3.5" />
+          <span>{src ? 'Change photo' : 'Upload photo'}</span>
+          <input type="file" accept="image/*" onChange={onPick} className="hidden" />
+        </label>
+        <button
+          type="button"
+          onClick={onReset}
+          className="px-3 py-1.5 rounded bg-stone-200 hover:bg-stone-300 text-stone-900 text-xs font-bold cursor-pointer"
+        >
+          Use default photo
+        </button>
+      </div>
+      <p className="text-[11px] text-stone-500">
+        A new photo replaces the old one. Press the Save button below to publish it.
+      </p>
+    </div>
+  </div>
+);
+
 type TabId = 'festival' | 'tour' | 'targets' | 'approve';
 
 export const AdminModal: React.FC<AdminModalProps> = ({
@@ -204,6 +247,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const [newStation, setNewStation] = useState({ place: '', day: '' });
   const [newTarget, setNewTarget] = useState({ title: '', note: '' });
+  const [crop, setCrop] = useState<{ file: File; kind: 'festival' | 'tour' } | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToastMsg(msg);
@@ -298,15 +342,40 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   }, [tour]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || crop) return; // the photo cropper handles its own Escape
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, crop, onClose]);
 
   if (!isOpen) return null;
+
+  // ---------- Photos (festival / tour) ----------
+  const pickPhoto = (kind: 'festival' | 'tour') => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please choose an image file.', 'error');
+      return;
+    }
+    setCrop({ file, kind });
+  };
+
+  const handleCropDone = (dataUrl: string) => {
+    if (!crop) return;
+    const kind = crop.kind;
+    setCrop(null);
+    if (dataUrl.length > 700000) {
+      showToast('That photo is too large. Please try another one.', 'error');
+      return;
+    }
+    // images holds exactly one picture, so the old one is gone
+    if (kind === 'festival') setFestForm((prev) => ({ ...prev, images: [dataUrl] }));
+    else setTourForm((prev) => ({ ...prev, images: [dataUrl] }));
+  };
 
   // ---------- Login ----------
   // Note: the approval request itself is created by AuthContext on first sign-in.
@@ -575,6 +644,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       : ' Your request has been sent. Please wait until the Admin approves it.';
 
   return (
+    <>
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
@@ -1019,20 +1089,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       className={inputCls}
                     />
                   </Field>
-                  <Field label="Festival Photo Path (from public/images on GitHub)">
-                    <input
-                      type="text"
-                      value={festForm.images?.[0] || ''}
-                      onChange={(e) =>
-                        setFestForm({
-                          ...festForm,
-                          images: [e.target.value, ...(festForm.images?.slice(1) || [])],
-                        })
-                      }
-                      placeholder="/images/durga_puja.jpg"
-                      className={inputCls}
-                    />
-                  </Field>
+                  <PhotoPicker
+                    label="Festival Photo"
+                    src={festForm.images?.[0] || ''}
+                    onPick={pickPhoto('festival')}
+                    onReset={() => setFestForm({ ...festForm, images: [DEFAULT_FESTIVAL_PHOTO] })}
+                  />
 
                   <div className="bg-amber-50/90 p-3 rounded-lg border border-amber-300 space-y-2">
                     <div className="flex items-center justify-between">
@@ -1177,20 +1239,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       className={inputCls}
                     />
                   </Field>
-                  <Field label="Tour Photo Path (from public/images on GitHub)">
-                    <input
-                      type="text"
-                      value={tourForm.images?.[0] || ''}
-                      onChange={(e) =>
-                        setTourForm({
-                          ...tourForm,
-                          images: [e.target.value, ...(tourForm.images?.slice(1) || [])],
-                        })
-                      }
-                      placeholder="/images/tour_mountains.jpg"
-                      className={inputCls}
-                    />
-                  </Field>
+                  <PhotoPicker
+                    label="Tour Photo"
+                    src={tourForm.images?.[0] || ''}
+                    onPick={pickPhoto('tour')}
+                    onReset={() => setTourForm({ ...tourForm, images: [DEFAULT_TOUR_PHOTO] })}
+                  />
 
                   <div className="bg-amber-50/90 p-3 rounded-lg border border-amber-300 space-y-2">
                     <div className="flex items-center justify-between">
@@ -1338,5 +1392,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         </div>
       </div>
     </div>
+    {crop && (
+      <ImageCropper
+        file={crop.file}
+        aspect={16 / 9}
+        outWidth={1000}
+        outHeight={563}
+        quality={0.78}
+        title={crop.kind === 'festival' ? 'Crop festival photo' : 'Crop tour photo'}
+        onCancel={() => setCrop(null)}
+        onDone={handleCropDone}
+      />
+    )}
+    </>
   );
 };
