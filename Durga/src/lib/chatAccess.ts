@@ -3,8 +3,12 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { useAuth, emailKey } from '../contexts/AuthContext';
 
-/** Change to 'https://your-second-project.vercel.app' if you deploy a true separate site */
-export const CHAT_URL = '/chat';
+/**
+ * The chat opens at "/#/chat".
+ * The part after # never goes to the server, so it cannot hit a missing page or the
+ * offline page of a service worker (that is what "/chat" was running into).
+ */
+export const CHAT_URL = '/#/chat';
 
 /** true only for approved family + admins (matches canPost() in your rules) */
 export function useChatAccess() {
