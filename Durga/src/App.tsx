@@ -47,7 +47,7 @@ function MainApp() {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [festSnap, tourSnap, albumSnap, memSnap, tgtSnap, wishSnap, setSnap] =
+      const [festSnap, tourSnap, albumSnap, memSnap, tgtSnap, wishSnap, setSnap, aboutSnap] =
         await Promise.all([
           getDoc(doc(db, 'festivals', 'next')).catch(() => null),
           getDoc(doc(db, 'tours', 'next')).catch(() => null),
@@ -57,6 +57,7 @@ function MainApp() {
           getDocs(query(collection(db, 'wishes'), orderBy('createdAt', 'desc'))).catch(() =>
             getDocs(collection(db, 'wishes')).catch(() => null)),
           getDoc(doc(db, 'settings', 'site')).catch(() => null),
+          getDoc(doc(db, 'settings', 'about')).catch(() => null),
         ]);
       if (festSnap?.exists()) setFestival({ id: festSnap.id, ...festSnap.data() });
       if (tourSnap?.exists()) setTour({ id: tourSnap.id, ...tourSnap.data() });
@@ -64,7 +65,11 @@ function MainApp() {
       if (memSnap) setMembers(memSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       if (tgtSnap) setTargets(tgtSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       if (wishSnap) setWishes(wishSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      if (setSnap?.exists()) setSettings({ id: setSnap.id, ...setSnap.data() });
+
+      const mergedSettings: Record<string, any> = {};
+      if (setSnap?.exists()) Object.assign(mergedSettings, setSnap.data());
+      if (aboutSnap?.exists()) Object.assign(mergedSettings, aboutSnap.data());
+      if (Object.keys(mergedSettings).length > 0) setSettings(mergedSettings);
     } catch (err) { console.error('Data load error:', err); }
   }, []);
 
@@ -135,7 +140,7 @@ function MainApp() {
       {/* ← chat section REMOVED from the homepage */}
 
       <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
-     <AboutSection settings={settings} lang={lang} />
+      <AboutSection settings={settings} lang={lang} />
 
       <div className="relative">
         <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
