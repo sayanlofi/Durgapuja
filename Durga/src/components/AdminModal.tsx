@@ -1392,7 +1392,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           )}
         </div>
       </div>
-      <AdminAboutEditor isAdmin="{true}"/>
+     <AdminAboutEditor isAdmin="{true}" onSaved="{onRefreshData}"/>
     </div>
     {crop && (
       <ImageCropper
