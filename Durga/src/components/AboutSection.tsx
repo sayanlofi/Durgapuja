@@ -1,5 +1,5 @@
 import React from 'react';
-import { Youtube, MessageCircle, Mail } from 'lucide-react';
+import { Youtube, MessageCircle, Mail, Facebook, Instagram } from 'lucide-react';
 import { translations } from '../lib/translations';
 
 export interface AboutSettings {
@@ -17,6 +17,16 @@ export interface AboutSettings {
     facebook?: string;
     instagram?: string;
   };
+  // Optional fallback keys in case settings are stored flat
+  years_together?: number;
+  active_members?: number;
+  pujas_celebrated?: number;
+  tours_completed?: number;
+  youtube?: string;
+  whatsapp?: string;
+  email?: string;
+  facebook?: string;
+  instagram?: string;
 }
 
 interface AboutSectionProps {
@@ -24,26 +34,37 @@ interface AboutSectionProps {
   lang: 'bn' | 'en';
 }
 
+const normalizeExternalUrl = (url?: string): string => {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return '#';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
+
 export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang }) => {
   const t = translations[lang];
 
   const defaultAbout =
     'Durga Bari is not just a club; it is our second home, a sanctuary of laughter, warmth, and shared nostalgic heritage. Started in 2018 by a group of close family friends, we come together to celebrate our four annual pillars: Durga Puja, Dol Jatra, Kali Puja, and our cherished annual Group Tour. From peeling devog bhog potatoes together on Sasthi morning to singing late-night Antakshari under Darjeeling stars, Durga Bari is where friendships turn into lifelong family.';
 
-  const story = settings?.about_story || defaultAbout;
-  const stats = settings?.stats || {
-    years_together: 8,
-    active_members: 64,
-    pujas_celebrated: 24,
-    tours_completed: 7,
+  const story = settings?.about_story?.trim() || defaultAbout;
+
+  const stats = {
+    years_together: settings?.stats?.years_together ?? settings?.years_together ?? 8,
+    active_members: settings?.stats?.active_members ?? settings?.active_members ?? 64,
+    pujas_celebrated: settings?.stats?.pujas_celebrated ?? settings?.pujas_celebrated ?? 24,
+    tours_completed: settings?.stats?.tours_completed ?? settings?.tours_completed ?? 7,
   };
-  const links = settings?.social_links || {
-    youtube: 'https://youtube.com',
-    whatsapp: 'https://chat.whatsapp.com',
-    email: 'family@durgabari.org',
-    facebook: 'https://facebook.com',
-    instagram: 'https://instagram.com',
+
+  const links = {
+    whatsapp: settings?.social_links?.whatsapp ?? settings?.whatsapp ?? 'https://chat.whatsapp.com',
+    youtube: settings?.social_links?.youtube ?? settings?.youtube ?? 'https://youtube.com',
+    email: settings?.social_links?.email ?? settings?.email ?? 'family@durgabari.org',
+    facebook: settings?.social_links?.facebook ?? settings?.facebook ?? '',
+    instagram: settings?.social_links?.instagram ?? settings?.instagram ?? '',
   };
+
+  const cleanEmail = links.email.replace(/^mailto:/i, '').trim() || 'family@durgabari.org';
 
   return (
     <section id="about" className="py-20 relative paper-texture bg-[#F5EAD4]">
@@ -111,7 +132,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang }) =>
         {/* Social Link Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-4">
           <a
-            href={links.whatsapp || '#'}
+            href={normalizeExternalUrl(links.whatsapp)}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-2 px-5 py-2.5 bg-emerald-700 text-white rounded-full font-bold text-xs shadow hover:bg-emerald-800 transition-all"
@@ -121,7 +142,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang }) =>
           </a>
 
           <a
-            href={links.youtube || '#'}
+            href={normalizeExternalUrl(links.youtube)}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-2 px-5 py-2.5 bg-red-700 text-white rounded-full font-bold text-xs shadow hover:bg-red-800 transition-all"
@@ -131,12 +152,36 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ settings, lang }) =>
           </a>
 
           <a
-            href={`mailto:${links.email || 'family@durgabari.org'}`}
+            href={`mailto:${cleanEmail}`}
             className="flex items-center gap-2 px-5 py-2.5 bg-amber-800 text-white rounded-full font-bold text-xs shadow hover:bg-amber-900 transition-all"
           >
             <Mail className="w-4 h-4" />
             <span>Email Us</span>
           </a>
+
+          {links.facebook.trim() && (
+            <a
+              href={normalizeExternalUrl(links.facebook)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white rounded-full font-bold text-xs shadow hover:bg-blue-800 transition-all"
+            >
+              <Facebook className="w-4 h-4" />
+              <span>Facebook</span>
+            </a>
+          )}
+
+          {links.instagram.trim() && (
+            <a
+              href={normalizeExternalUrl(links.instagram)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 px-5 py-2.5 bg-pink-700 text-white rounded-full font-bold text-xs shadow hover:bg-pink-800 transition-all"
+            >
+              <Instagram className="w-4 h-4" />
+              <span>Instagram</span>
+            </a>
+          )}
         </div>
       </div>
     </section>
