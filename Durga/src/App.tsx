@@ -135,7 +135,7 @@ function MainApp() {
       {/* ← chat section REMOVED from the homepage */}
 
       <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
-      <AboutSection settings={settings} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
+     <AboutSection settings={settings} lang={lang} />
 
       <div className="relative">
         <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
