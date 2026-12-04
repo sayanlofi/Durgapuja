@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
 import {
   doc,
   setDoc,
@@ -25,7 +24,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { emailKey, useAuth } from '../contexts/AuthContext';
-import { auth, db } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import { signInWithGoogle } from '../lib/googleAuth';
 import { ImageCropper } from './ImageCropper';
 
@@ -176,11 +175,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const { user, isAdmin, isApproved, loading, familyStatus, signOut, refreshStatus, requestAgain } =
     useAuth();
 
-  const [loginRole, setLoginRole] = useState<'family' | 'admin'>('family');
   const [activeTab, setActiveTab] = useState<TabId>('festival');
-
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -377,26 +373,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     else setTourForm((prev) => ({ ...prev, images: [dataUrl] }));
   };
 
-  // ---------- Login ----------
-  // Note: the approval request itself is created by AuthContext on first sign-in.
-  const handleGmailAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!isValidGmailAddress(trimmedEmail)) {
-      setAuthError('Only @gmail.com accounts are allowed.');
-      return;
-    }
-    setAuthLoading(true);
-    try {
-      await signInWithEmailAndPassword(auth, trimmedEmail, password);
-      setPassword('');
-    } catch (err: any) {
-      setAuthError(err?.message || 'Invalid Gmail credentials');
-    } finally {
-      setAuthLoading(false);
-    }
-  };
 
   const handleGoogleAuth = async () => {
     setAuthLoading(true);
@@ -720,102 +696,31 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <div className="py-12 text-center text-sm font-bold text-stone-700">
               Checking authorization...
             </div>
-          ) : !user ? (
-            /* ---------- Login ---------- */
-            <div className={`${sectionCls} max-w-md mx-auto my-1`}>
-              <div className="grid grid-cols-2 border-b-2 border-stone-200 mb-4">
-                {(['family', 'admin'] as const).map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => {
-                      setLoginRole(role);
-                      setAuthError('');
-                    }}
-                    className={`py-2.5 text-sm font-bold flex items-center justify-center gap-1.5 border-b-2 -mb-[2px] transition-colors cursor-pointer ${
-                      loginRole === role
-                        ? 'border-[#991B1B] text-[#991B1B]'
-                        : 'border-transparent text-stone-600 hover:text-stone-900'
-                    }`}
-                  >
-                    {role === 'family' ? <Users className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                    <span>{role === 'family' ? 'Family' : 'Admin'}</span>
-                  </button>
-                ))}
-              </div>
+         ) : !user ? (
+  /* ---------- Login ---------- */
+  <div className={`${sectionCls} max-w-md mx-auto my-1`}>
+    <div className="text-center mb-3">
+      <h3 className="text-lg font-serif-title font-bold text-stone-900">Sign In</h3>
+      <p className="text-xs text-stone-600 font-semibold">
+        Sign in with Google — your request goes to the Admin for approval. You can set your name in My Profile.
+      </p>
+    </div>
 
-              <div className="text-center mb-3">
-                <h3 className="text-lg font-serif-title font-bold text-stone-900">
-                  {loginRole === 'family' ? 'Family Sign In' : 'Admin Sign In'}
-                </h3>
-                <p className="text-xs text-stone-600 font-semibold">
-                  {loginRole === 'family'
-                    ? 'Sign in with Google or Gmail — your request goes to the Admin for approval. You can set your name in My Profile.'
-                    : 'Google or @gmail.com account only'}
-                </p>
-              </div>
+    {authError && (
+      <div className="bg-red-50 border border-red-300 text-red-900 p-2.5 rounded text-xs font-bold mb-3">
+        {authError}
+      </div>
+    )}
 
-              {authError && (
-                <div className="bg-red-50 border border-red-300 text-red-900 p-2.5 rounded text-xs font-bold mb-3">
-                  {authError}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleGoogleAuth}
-                disabled={authLoading}
-                className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#991B1B] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs mb-3 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <span>Continue with Google</span>
-              </button>
-
-              <div className="relative my-3 text-center">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-stone-300"></div>
-                </div>
-                <span className="relative bg-[#FFFDF5] px-2.5 text-[11px] text-stone-600 font-bold">
-                  OR SIGN IN WITH GMAIL
-                </span>
-              </div>
-
-              <form onSubmit={handleGmailAuth} className="space-y-3">
-                <Field label="Gmail Address *">
-                  <div className="relative">
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="w-full px-3 py-2 pr-9 border rounded bg-white text-stone-900 text-xs focus:ring-2 focus:ring-[#991B1B] focus:border-[#991B1B]"
-                    />
-                    <Mail className="w-4 h-4 text-stone-400 absolute right-2.5 top-2.5" />
-                  </div>
-                </Field>
-                <Field label="Password *">
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2 border rounded bg-white text-stone-900 text-xs focus:ring-2 focus:ring-[#991B1B] focus:border-[#991B1B]"
-                  />
-                </Field>
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full py-2.5 bg-[#991B1B] text-white font-bold rounded shadow hover:bg-red-900 transition-colors text-xs cursor-pointer disabled:opacity-60"
-                >
-                  {authLoading
-                    ? 'Signing in...'
-                    : loginRole === 'family'
-                    ? 'Login as Family'
-                    : 'Login as Admin'}
-                </button>
-              </form>
-            </div>
+    <button
+      type="button"
+      onClick={handleGoogleAuth}
+      disabled={authLoading}
+      className="w-full py-2.5 bg-white border-2 border-stone-300 hover:border-[#991B1B] text-stone-900 font-bold rounded shadow-sm transition-colors text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+    >
+      <span>Continue with Google</span>
+    </button>
+  </div>
           ) : !isAdmin ? (
             /* ---------- Signed in, not admin ---------- */
             <div className={`${sectionCls} max-w-md mx-auto my-4 text-center`}>
