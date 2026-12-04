@@ -20,15 +20,15 @@ import { WishWallSection } from './components/WishWallSection';
 import { AdminModal } from './components/AdminModal';
 import { ProfileModal } from './components/ProfileModal';
 import { Footer } from './components/Footer';
-import { StandaloneChat } from './components/StandaloneChat'; // ← NEW
-import { useChatAccess, CHAT_URL } from './lib/chatAccess';    // ← NEW
+import { StandaloneChat } from './components/StandaloneChat';
+import { useChatAccess, CHAT_URL } from './lib/chatAccess';
 import { MessageCircle } from 'lucide-react';
 
 handleGoogleRedirect();
 
 function MainApp() {
   const { user, isAdmin, isApproved } = useAuth();
-  const { allowed: canChat } = useChatAccess(); // ← gate the floating button
+  const { allowed: canChat } = useChatAccess(); // gate the floating button
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -110,7 +110,7 @@ function MainApp() {
       <div className="relative">
         <Hero3DCanvas lang={lang} onExploreClick={() => scrollToSection('memories')} />
 
-        {/* Floating chat bubble — ONLY approved members/admins, opens /chat in a new tab */}
+        {/* Floating chat bubble — ONLY approved members/admins, opens the chat in a new tab */}
         {canChat && (
           <a href={CHAT_URL} target="_blank" rel="noopener noreferrer"
             aria-label={lang === 'bn' ? 'চ্যাট' : 'Chat'}
@@ -132,10 +132,8 @@ function MainApp() {
       <MemoriesSection albums={albums} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
       <CommunitySection lang={lang} onRequestLogin={openPanel} />
 
-      {/* ← chat section REMOVED from the homepage */}
-
       <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
-     <AboutSection settings={settings} lang={lang} />
+      <AboutSection settings={settings} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
 
       <div className="relative">
         <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
@@ -155,11 +153,24 @@ function MainApp() {
   );
 }
 
+/** the chat lives at "/#/chat" (also "/chat" if the server is set up for it) */
+const readIsChatRoute = () =>
+  typeof window !== 'undefined' &&
+  (window.location.pathname === '/chat' || window.location.hash === '#/chat');
+
 export default function App() {
-  // /chat (or #/chat) renders the standalone chat page instead of the scrapbook
-  const isChatRoute =
-    typeof window !== 'undefined' &&
-    (window.location.pathname === '/chat' || window.location.hash === '#/chat');
+  const [isChatRoute, setIsChatRoute] = useState(readIsChatRoute);
+
+  // follow the address even when only the part after # changes
+  useEffect(() => {
+    const update = () => setIsChatRoute(readIsChatRoute());
+    window.addEventListener('hashchange', update);
+    window.addEventListener('popstate', update);
+    return () => {
+      window.removeEventListener('hashchange', update);
+      window.removeEventListener('popstate', update);
+    };
+  }, []);
 
   return <AuthProvider>{isChatRoute ? <StandaloneChat /> : <MainApp />}</AuthProvider>;
 }
