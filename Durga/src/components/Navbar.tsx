@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { emailKey, useAuth } from '../contexts/AuthContext';
-import { CHAT_URL } from '../lib/chatAccess'; // ← only CHAT_URL now (no useChatAccess)
+import { CHAT_URL } from '../lib/#/chatAccess'; // ← only CHAT_URL now (no useChatAccess)
 import { translations } from '../lib/translations';
 import {
   BookMarked, CalendarDays, Compass, Globe, Heart, Images, Info, Lock, LogOut,
