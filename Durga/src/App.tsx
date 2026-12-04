@@ -133,7 +133,7 @@ function MainApp() {
       <CommunitySection lang={lang} onRequestLogin={openPanel} />
 
       <TargetsSection targets={targets} lang={lang} isAdmin={isAdmin} onEdit={openPanel} onToggleDone={handleToggleTargetDone} />
-      <AboutSection settings={settings} lang={lang} isAdmin={isAdmin} onEdit={openPanel} />
+           <AboutSection {...({ settings, lang, isAdmin, onEdit: openPanel } as any)} />
 
       <div className="relative">
         <WishWallSection wishes={wishes} lang={lang} isAdmin={isAdmin} onSubmitWish={handlePostWish} onDeleteWish={handleDeleteWish} />
