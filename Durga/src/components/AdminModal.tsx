@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { AdminAboutEditor } from './AdminAboutEditor';
 import {
   doc,
   setDoc,
@@ -1392,7 +1391,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           )}
         </div>
       </div>
-     <AdminAboutEditor isAdmin="{true}" onSaved="{onRefreshData}"/>
     </div>
     {crop && (
       <ImageCropper
