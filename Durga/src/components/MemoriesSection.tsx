@@ -45,7 +45,7 @@ const TILTS = [-1.5, 1, -0.7, 1.4];
 const copy = {
   bn: {
     add: 'ছবি যোগ করুন',
-    note: 'শুধু সর্বশেষ ৩ বছরের ছবি রাখা হয়। নতুন বছর এলে সবচেয়ে পুরনো বছরের ছবি নিজে থেকেই মুছে যায়।',
+    note: 'আপনার তোলা পছন্দের ছবিটি এখানে যোগ করুন...',
     empty: (y: number) => `${y.toLocaleString('bn-IN', { useGrouping: false })} সালের কোনো ছবি এখনো নেই। প্রথম ছবিটি আপনি যোগ করুন!`,
     locked: 'পরিবারের ছবি শুধু অনুমোদিত সদস্যরা দেখতে ও যোগ করতে পারেন।',
     more: 'আরও দেখুন',
@@ -66,7 +66,7 @@ const copy = {
   },
   en: {
     add: 'Add photos',
-    note: 'Only the latest 3 years are kept. When a new year starts, the oldest year is removed automatically.',
+    note: 'Add your favorite photo taken by you here...',
     empty: (y: number) => `No photos for ${y} yet. Be the first to add one!`,
     locked: 'Family photos can only be seen and added by approved members.',
     more: 'Show more',
